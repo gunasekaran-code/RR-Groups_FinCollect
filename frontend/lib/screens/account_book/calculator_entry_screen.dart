@@ -6,6 +6,7 @@ import '../../models/account_ledger_model.dart';
 import '../../services/account_ledger_service.dart';
 import '../../routes/app_routes.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_date&time.dart';
 
 class CalculatorQuickEntryScreen extends StatefulWidget {
   final AccountLedgerService service;
@@ -157,19 +158,12 @@ class _CalculatorQuickEntryScreenState
   // DATE PICKER
   // ==========================================
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _selectedDate,
+      initial: _selectedDate,
       firstDate: DateTime(2015),
       lastDate: DateTime(2100),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: Theme.of(context).colorScheme.copyWith(
-                primary: AppColors.kGoldDark,
-              ),
-        ),
-        child: child!,
-      ),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null) setState(() => _selectedDate = picked);
   }

@@ -4,12 +4,15 @@ import '../../theme/glass_toast.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../theme/confirm_dialog.dart';
 import '../../models/promo_popup.dart';
 import '../../models/user_role.dart';
 import '../../services/promo_popup_api_service.dart';
 import '../../services/session_service.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../widgets/app_loader.dart';
 
 String formatDate(DateTime d) {
   const months = [
@@ -29,9 +32,26 @@ class _Breakpoints {
 bool _isNarrow(double width) => width < _Breakpoints.narrow;
 bool _isTablet(double width) => width >= _Breakpoints.phone;
 
-Future<void> showActivePromoPopup(BuildContext context) async {
-  if (!SessionService.instance.claimPromoPopupAttempt()) return;
+Future<void>? _activePromoPopupAttempt;
 
+Future<void> showActivePromoPopup(BuildContext context) {
+  final pendingAttempt = _activePromoPopupAttempt;
+  if (pendingAttempt != null) return pendingAttempt;
+  if (!SessionService.instance.claimPromoPopupAttempt()) {
+    return Future<void>.value();
+  }
+
+  late final Future<void> attempt;
+  attempt = _showActivePromoPopup(context).whenComplete(() {
+    if (identical(_activePromoPopupAttempt, attempt)) {
+      _activePromoPopupAttempt = null;
+    }
+  });
+  _activePromoPopupAttempt = attempt;
+  return attempt;
+}
+
+Future<void> _showActivePromoPopup(BuildContext context) async {
   PromoPopup? activePopup;
   try {
     final popups = await PromoPopupApiService.fetchPopups();
@@ -352,7 +372,9 @@ class _PromoPopupScreenState extends State<PromoPopupScreen> {
     return AppShell(
       currentRoute:
           AppRoutes.promotionalPopup, // Define this in app_routes.dart
-      title: _isAdmin ? 'Promotional Popup Management' : 'Latest Offers',
+      title: _isAdmin
+          ? AppLocalizations.of(context).phPromotionsNav
+          : AppLocalizations.of(context).phOffersNav,
       body: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
@@ -368,7 +390,7 @@ class _PromoPopupScreenState extends State<PromoPopupScreen> {
           return RefreshIndicator(
             onRefresh: _loadData,
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: AppLoader())
                 : _loadError != null
                     ? Center(
                         child: Column(
@@ -387,12 +409,17 @@ class _PromoPopupScreenState extends State<PromoPopupScreen> {
                     : ListView(
                         padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
                         children: [
-                          Text(
-                            _isAdmin
-                                ? 'Manage website promotional banners, upload new posters, and track banner history in real time.'
-                                : 'View the latest promotional offers from RR Groups.',
-                            style: const TextStyle(
-                                color: AppColors.kTextMuted, fontSize: 14),
+                          AppHeading(
+                            eyebrow: _isAdmin
+                                ? AppLocalizations.of(context).phPromotionsEyebrow
+                                : AppLocalizations.of(context).phOffersEyebrow,
+                            title: _isAdmin
+                                ? AppLocalizations.of(context).phPromotionsTitle
+                                : AppLocalizations.of(context).phOffersTitle,
+                            subtitle: _isAdmin
+                                ? AppLocalizations.of(context).phPromotionsSubtitle
+                                : AppLocalizations.of(context).phOffersSubtitle,
+                            bottomSpacing: 0,
                           ),
                           if (_isAdmin) ...[
                             const SizedBox(height: 16),
@@ -1353,7 +1380,7 @@ class _PromoPopupImageState extends State<_PromoPopupImage> {
       return SizedBox(
         width: widget.placeholderWidth,
         height: 220,
-        child: const Center(child: CircularProgressIndicator()),
+        child: const Center(child: AppLoader()),
       );
     }
     return AspectRatio(

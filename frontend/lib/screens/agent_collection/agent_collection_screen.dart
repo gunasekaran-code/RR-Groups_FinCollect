@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../theme/glass_toast.dart';
 import '../../models/agent_collection.dart';
 import '../../services/agent_collection_api_service.dart';
@@ -15,6 +17,8 @@ import '../../models/payment_history.dart';
 import '../../utils/location_launcher.dart';
 import '../../screens/agent_collection/agent_collection_detail_screen.dart';
 import '../../widgets/collect_payment_sheet.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
 
 const Color _kGold = Color(0xFFA9791F);
 const Color _kGoldTint = Color(0xFFFBF3E1);
@@ -257,7 +261,7 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 800),
           child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: AppLoader())
               : _loadError != null
                   ? Center(
                       child: Column(
@@ -328,24 +332,13 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Collections',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: AppColors.kTextDark,
-              letterSpacing: -0.5,
-            ),
+          AppHeading(
+            eyebrow: AppLocalizations.of(context).phMyRouteEyebrow,
+            title: AppLocalizations.of(context).phMyCollectionsTitle,
+            subtitle:
+                '${_groups.length} customers assigned • $_collectedToday collected today',
+            bottomSpacing: 20,
           ),
-          const SizedBox(height: 6),
-          Text(
-            '${_groups.length} customers assigned • $_collectedToday collected today',
-            style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.kTextMuted),
-          ),
-          const SizedBox(height: 20),
           _buildTotalDueBanner(),
           const SizedBox(height: 20),
           _buildToCollectToday(),
@@ -550,11 +543,7 @@ class _SummarySection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -797,28 +786,7 @@ class _CustomerGroupCardState extends State<_CustomerGroupCard> {
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeInOut,
         margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: _isHovered ? _kGold.withValues(alpha: 0.5) : AppColors.kBorder,
-            width: _isHovered ? 1.5 : 1.0,
-          ),
-          boxShadow: [
-            if (_isHovered)
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 12,
-                offset: const Offset(0, 6),
-              )
-            else
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              )
-          ],
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Material(
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(16),

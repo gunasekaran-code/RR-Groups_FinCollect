@@ -13,6 +13,11 @@ import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass_toast.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_date&time.dart';
+import '../../widgets/app_dropdown.dart';
 
 // ---------------------------------------------------------------------------
 // BACKEND CALL
@@ -247,23 +252,12 @@ class _RepaymentCloseScreenState extends State<RepaymentCloseScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _date,
+      initial: _date,
       firstDate: DateTime(2000),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.kGold,
-              onPrimary: Colors.white,
-              onSurface: AppColors.kTextDark,
-            ),
-          ),
-          child: child!,
-        );
-      },
+      mode: AppDateTimeMode.date,
     );
     if (picked == null) return;
     setState(() {
@@ -367,19 +361,13 @@ class _RepaymentCloseScreenState extends State<RepaymentCloseScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // --- Header ---
-                  Text(widget.customerName,
-                      style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.kTextDark)),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${widget.loan.loanNumber} · paid $elapsedLabel of $_n instalments\n'
-                    '$_n-ல் $elapsedLabel தவணை கட்டியாச்சு',
-                    style: const TextStyle(
-                        fontSize: 14, color: AppColors.kTextMuted, height: 1.4),
+                  AppHeading(
+                    eyebrow: AppLocalizations.of(context).phCloseLoanEyebrow,
+                    title: widget.customerName,
+                    subtitle:
+                        '${widget.loan.loanNumber} · paid $elapsedLabel of $_n instalments\n'
+                        '$_n-ல் $elapsedLabel தவணை கட்டியாச்சு',
                   ),
-                  const SizedBox(height: 24),
 
                   // --- Cards ---
                   _summaryCard(notCharged, elapsedLabel),
@@ -450,18 +438,7 @@ class _RepaymentCloseScreenState extends State<RepaymentCloseScreen> {
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        border: Border.all(color: AppColors.kBorder),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.kTextDark.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         children: [
           row('Given to the customer / கொடுத்தது', _rs(_principal)),
@@ -517,18 +494,7 @@ class _RepaymentCloseScreenState extends State<RepaymentCloseScreen> {
 
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        border: Border.all(color: AppColors.kBorder),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.kTextDark.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -665,18 +631,12 @@ class _RepaymentCloseScreenState extends State<RepaymentCloseScreen> {
       children: [
         const Text('PAYMENT METHOD / செலுத்தும் முறை', style: labelStyle),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          initialValue: _method,
-          isExpanded: true,
-          icon: const Icon(Icons.expand_more, color: AppColors.kTextMuted),
-          decoration: _fieldDecoration().copyWith(fillColor: AppColors.kSurface),
+        AppDropdown<String>(
+          value: _method,
           items: _methods.entries
               .map((e) => DropdownMenuItem(
                   value: e.key,
-                  child: Text(e.value,
-                      style: const TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w600),
-                      overflow: TextOverflow.ellipsis)))
+                  child: Text(e.value, overflow: TextOverflow.ellipsis)))
               .toList(),
           onChanged: (v) => setState(() => _method = v ?? _method),
         ),

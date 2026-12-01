@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
 import 'method_override_http.dart';
+import 'session_http_client.dart';
 import 'session_service.dart';
 
 /// Low-level REST client matching the PHP backend's generic resource
@@ -108,18 +109,26 @@ class ApiClient {
       method: 'DELETE',
       headers: _headers,
     );
-    if (res.statusCode >= 300) {
-      throw ApiException(res.statusCode, _errorMessage(res));
-    }
+    if (res.statusCode >= 300) _fail(res);
   }
 
   dynamic _decode(http.Response res) {
-    if (res.statusCode >= 300) {
-      unawaited(SessionService.instance.handleUnauthorized(res));
-      throw ApiException(res.statusCode, _errorMessage(res));
-    }
+    if (res.statusCode >= 300) _fail(res);
     if (res.body.isEmpty) return null;
     return jsonDecode(res.body);
+  }
+
+  /// SessionAwareHttpClient normally turns a rejected token into a
+  /// [SessionExpiredException] before the response gets here. If one slips
+  /// past it anyway, treat it the same way — drop the session and go to the
+  /// login screen — rather than surfacing a raw "ApiException(401)" on screen.
+  Never _fail(http.Response res) {
+    final message = _errorMessage(res);
+    if (res.statusCode == 401 && SessionService.isTokenFailureMessage(message)) {
+      unawaited(SessionService.instance.expireSession());
+      throw const SessionExpiredException();
+    }
+    throw ApiException(res.statusCode, message);
   }
 
   String _errorMessage(http.Response res) {

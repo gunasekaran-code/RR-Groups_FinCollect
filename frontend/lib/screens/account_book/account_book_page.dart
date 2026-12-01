@@ -1,15 +1,20 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
-import '../../widgets/page_header.dart';
+import '../../widgets/app_heading.dart';
 import '../../theme/glass_toast.dart';
 import '../../theme/confirm_dialog.dart';
 import '../../models/account_ledger_model.dart';
 import '../../services/account_ledger_service.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'calculator_entry_screen.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_dropdown.dart';
 
 String localizedTabLabel(String key, AppLocalizations l10n) {
   switch (key) {
@@ -103,13 +108,31 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
     'Outstanding Lent',
   ];
 
+  /// Every transaction loaded from the server, newest created first.
+  /// Search, tabs, module filter and paging all work on this in memory.
   List<AccountLedgerEntry> _transactions = [];
+
+  /// [_transactions] after search, tab and module — rebuilt only when one of
+  /// those or the data changes, not on every redraw.
+  List<AccountLedgerEntry> _filtered = const [];
+
   final Set<String> _selectedEntryIds = <String>{};
   bool _isLoading = true;
+
+  /// True while the rows after the first chunk are still arriving.
+  bool _isLoadingMore = false;
   String? _errorMessage;
   AccountLedgerSummary? _summary;
   bool _isSummaryLoading = true;
   String? _summaryError;
+
+  // Paging. Only one page of rows is ever built: a DataTable lays out every
+  // row it is given, and 500 at once is what made phones lag.
+  static const List<int> _pageSizes = [25, 50, 100];
+  int _pageSize = 25;
+  int _pageIndex = 0;
+  int _loadSeq = 0;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -119,6 +142,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _service.dispose();
     super.dispose();
   }
@@ -127,35 +151,157 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   // DATA LOADING
   // ==========================================
   Future<void> _loadEntries() async {
+    final seq = ++_loadSeq;
     setState(() {
       _isLoading = true;
+      _isLoadingMore = false;
       _errorMessage = null;
     });
-
-    final entriesRequest = _service.fetchTransactions();
     _refreshSummary();
 
     try {
-      final entries = await entriesRequest;
-      entries.sort((a, b) {
-        final aDate = a.createdAt ?? DateTime(2000);
-        final bDate = b.createdAt ?? DateTime(2000);
-        return bDate.compareTo(aDate);
-      });
-      if (!mounted) return;
-      setState(() {
-        _transactions = entries;
-        _selectedEntryIds.removeWhere(
-            (key) => !entries.any((entry) => entry.selectionKey == key));
-        _isLoading = false;
+      // The first chunk goes on screen as soon as it arrives; the rest of the
+      // book keeps loading behind it.
+      await _service.fetchAllTransactions(onChunk: (rows, done) {
+        if (!mounted || seq != _loadSeq) return false;
+        final entries = _newestFirst(rows);
+        setState(() {
+          _transactions = entries;
+          if (done) {
+            _selectedEntryIds.removeWhere((key) =>
+                !entries.any((entry) => entry.selectionKey == key));
+          }
+          _isLoading = false;
+          _isLoadingMore = !done;
+          _refilter();
+        });
+        return true;
       });
     } catch (e) {
+      if (!mounted || seq != _loadSeq) return;
+      final hadRows = _transactions.isNotEmpty && !_isLoading;
+      setState(() {
+        if (!hadRows) _errorMessage = e.toString();
+        _isLoading = false;
+        _isLoadingMore = false;
+      });
+      if (hadRows) {
+        ToastService.show(
+          title: 'Some transactions did not load',
+          message: '${e.toString()} Tap refresh to try again.',
+          type: ToastType.error,
+        );
+      }
+    }
+  }
+
+  /// Newest created first — the order the book has always been shown in.
+  /// Rows with the same time keep the server's order.
+  static List<AccountLedgerEntry> _newestFirst(List<AccountLedgerEntry> rows) {
+    final indexed = rows.indexed.toList();
+    indexed.sort((a, b) {
+      final aDate = a.$2.createdAt ?? DateTime(2000);
+      final bDate = b.$2.createdAt ?? DateTime(2000);
+      final byDate = bDate.compareTo(aDate);
+      return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+    });
+    return [for (final (_, entry) in indexed) entry];
+  }
+
+  // Each row's searchable text, lower-cased once rather than per keystroke.
+  static final Expando<String> _searchTextCache = Expando<String>();
+
+  static String _searchTextOf(AccountLedgerEntry tx) =>
+      _searchTextCache[tx] ??= [
+        tx.title,
+        tx.category,
+        tx.notes ?? '',
+        tx.module,
+        tx.moduleLabel,
+        tx.typeLabel,
+      ].map((field) => field.toLowerCase()).join('\u0000');
+
+  /// Rebuilds [_filtered] from search, tab and module, and keeps the page in
+  /// range. Call inside setState.
+  void _refilter() {
+    final query = _searchQuery.toLowerCase();
+    _filtered = _transactions.where((tx) {
+      if (!_searchTextOf(tx).contains(query)) return false;
+
+      if (_selectedTab == 'Cash In Hand' && tx.section != 'Cash In Hand') {
+        return false;
+      }
+      if (_selectedTab == 'Outstanding Lent' &&
+          tx.section != 'Outstanding Lent') {
+        return false;
+      }
+
+      if (_selectedModule != 'all' && tx.module != _selectedModule) {
+        return false;
+      }
+      return true;
+    }).toList();
+    if (_pageIndex > _pageCount - 1) _pageIndex = _pageCount - 1;
+  }
+
+  int get _pageCount =>
+      _filtered.isEmpty ? 1 : (_filtered.length + _pageSize - 1) ~/ _pageSize;
+
+  /// The rows on the current page — the only ones the table builds.
+  List<AccountLedgerEntry> get _pageItems {
+    final start = (_pageIndex * _pageSize).clamp(0, _filtered.length);
+    final end = (start + _pageSize).clamp(0, _filtered.length);
+    return _filtered.sublist(start, end);
+  }
+
+  void _goToPage(int index) {
+    setState(() => _pageIndex = index);
+  }
+
+  void _changePageSize(int? size) {
+    if (size == null || size == _pageSize) return;
+    // Stay on the page that holds the first row currently shown.
+    final firstRow = _pageIndex * _pageSize;
+    setState(() {
+      _pageSize = size;
+      _pageIndex = firstRow ~/ size;
+    });
+  }
+
+  /// A new tab or module: start again from the first page.
+  void _applyFilter(VoidCallback change) {
+    setState(() {
+      change();
+      _pageIndex = 0;
+      _refilter();
+    });
+  }
+
+  void _onSearchChanged(String value) {
+    _searchQuery = value;
+    _searchDebounce?.cancel();
+    // Filter once typing pauses, not on every keystroke.
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       if (!mounted) return;
       setState(() {
-        _errorMessage = e.toString();
-        _isLoading = false;
+        _pageIndex = 0;
+        _refilter();
       });
-    }
+    });
+  }
+
+  /// Puts a created or edited entry into the list without reloading it all.
+  void _applySavedEntry(AccountLedgerEntry savedEntry) {
+    setState(() {
+      final idx = _transactions.indexWhere((t) => t.id == savedEntry.id);
+      if (idx != -1) {
+        _transactions[idx] = savedEntry;
+      } else {
+        _transactions.insert(0, savedEntry);
+        _pageIndex = 0;
+      }
+      _refilter();
+    });
   }
 
   Future<void> _refreshSummary() async {
@@ -181,39 +327,11 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
     }
   }
 
-  // Filter logic
-  List<AccountLedgerEntry> get _filteredTransactions {
-    return _transactions.where((tx) {
-      final query = _searchQuery.toLowerCase();
-      final matchesSearch = tx.title.toLowerCase().contains(query) ||
-          tx.category.toLowerCase().contains(query) ||
-          tx.notes?.toLowerCase().contains(query) == true ||
-          tx.module.toLowerCase().contains(query) ||
-          tx.moduleLabel.toLowerCase().contains(query) ||
-          tx.typeLabel.toLowerCase().contains(query);
-
-      if (!matchesSearch) return false;
-
-      if (_selectedTab == 'Cash In Hand' && tx.section != 'Cash In Hand') {
-        return false;
-      }
-      if (_selectedTab == 'Outstanding Lent' &&
-          tx.section != 'Outstanding Lent') {
-        return false;
-      }
-
-      if (_selectedModule != 'all' && tx.module != _selectedModule) {
-        return false;
-      }
-      return true;
-    }).toList();
-  }
-
-  List<AccountLedgerEntry> get _selectableFilteredTransactions =>
-      _filteredTransactions.where((tx) => tx.id.isNotEmpty).toList();
+  List<AccountLedgerEntry> get _selectablePageItems =>
+      _pageItems.where((tx) => tx.id.isNotEmpty).toList();
 
   bool get _allVisibleSelected {
-    final selectable = _selectableFilteredTransactions;
+    final selectable = _selectablePageItems;
     return selectable.isNotEmpty &&
         selectable
             .every((entry) => _selectedEntryIds.contains(entry.selectionKey));
@@ -223,10 +341,10 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
     setState(() {
       if (_allVisibleSelected) {
         _selectedEntryIds.removeAll(
-            _selectableFilteredTransactions.map((entry) => entry.selectionKey));
+            _selectablePageItems.map((entry) => entry.selectionKey));
       } else {
         _selectedEntryIds.addAll(
-            _selectableFilteredTransactions.map((entry) => entry.selectionKey));
+            _selectablePageItems.map((entry) => entry.selectionKey));
       }
     });
   }
@@ -247,14 +365,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
         service: _service,
         currentCashInHand: _summary?.cashInHand ?? 0,
         onSaved: (savedEntry) {
-          setState(() {
-            final idx = _transactions.indexWhere((t) => t.id == savedEntry.id);
-            if (idx != -1) {
-              _transactions[idx] = savedEntry;
-            } else {
-              _transactions.insert(0, savedEntry);
-            }
-          });
+          _applySavedEntry(savedEntry);
           _refreshSummary();
           ToastService.show(
             title: 'Entry saved',
@@ -286,15 +397,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
           existingEntry: existingEntry,
           initialEntryType: defaultType,
           onSaved: (savedEntry) {
-            setState(() {
-              final idx =
-                  _transactions.indexWhere((t) => t.id == savedEntry.id);
-              if (idx != -1) {
-                _transactions[idx] = savedEntry;
-              } else {
-                _transactions.insert(0, savedEntry);
-              }
-            });
+            _applySavedEntry(savedEntry);
             _refreshSummary();
             ToastService.show(
               title: existingEntry != null
@@ -330,6 +433,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
     final previous = List<AccountLedgerEntry>.from(_transactions);
     setState(() {
       _transactions.removeWhere((t) => t.id == entry.id);
+      _refilter();
     });
 
     try {
@@ -345,7 +449,10 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _transactions = previous);
+      setState(() {
+        _transactions = previous;
+        _refilter();
+      });
       ToastService.show(
         title: AppLocalizations.of(context).accountDeleteFailedTitle,
         message: e.toString(),
@@ -375,6 +482,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
       _transactions.removeWhere(
           (entry) => _selectedEntryIds.contains(entry.selectionKey));
       _selectedEntryIds.clear();
+      _refilter();
     });
 
     try {
@@ -390,7 +498,10 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _transactions = previous);
+      setState(() {
+        _transactions = previous;
+        _refilter();
+      });
       ToastService.show(
         title: AppLocalizations.of(context).accountDeleteFailedTitle,
         message: e.toString(),
@@ -445,28 +556,15 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PageHeader(
-                  title: l10n.accountBook,
-                  subtitle: l10n.accountBookSubtitle,
-                  // actions: [
-                  //   Align(
-                  //     alignment: Alignment.centerLeft,
-                  //     child: ElevatedButton.icon(
-                  //       onPressed: () {},
-                  //       icon: const Icon(Icons.print,
-                  //           color: Colors.white, size: 18),
-                  //       // label: Text(l10n.printStatement),
-                  //       style: ElevatedButton.styleFrom(
-                  //         backgroundColor: const Color(0xFFB8860B),
-                  //         padding: const EdgeInsets.symmetric(
-                  //             horizontal: 16, vertical: 12),
-                  //         shape: RoundedRectangleBorder(
-                  //           borderRadius: BorderRadius.circular(8),
-                  //         ),
-                  //       ),
-                  //     ),
-                  //   ),
-                  // ],
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      horizontalPadding, 16, horizontalPadding, 0),
+                  child: AppHeading(
+                    eyebrow: l10n.phAccountBookEyebrow,
+                    title: l10n.phAccountBookTitle,
+                    subtitle: l10n.accountBookSubtitle,
+                    bottomSpacing: 4,
+                  ),
                 ),
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
@@ -855,18 +953,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   }) {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border(left: BorderSide(color: accentColor, width: 4)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16, border: Border(left: BorderSide(color: accentColor, width: 4))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -968,11 +1055,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   Widget _buildFilterAndControlCard(bool isNarrow, AppLocalizations l10n) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         children: [
           // Filter Tabs Box
@@ -998,7 +1081,11 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
                   return Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     child: InkWell(
-                      onTap: () => setState(() => _selectedTab = tab),
+                      onTap: () {
+                        if (_selectedTab != tab) {
+                          _applyFilter(() => _selectedTab = tab);
+                        }
+                      },
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -1074,7 +1161,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
           borderSide: BorderSide(color: Colors.grey.shade300),
         ),
       ),
-      onChanged: (v) => setState(() => _searchQuery = v),
+      onChanged: _onSearchChanged,
     );
 
     final addButton = ElevatedButton.icon(
@@ -1160,7 +1247,11 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   Widget _buildModuleChip(_ModuleFilterDef def, AppLocalizations l10n) {
     final isSelected = _selectedModule == def.key;
     return InkWell(
-      onTap: () => setState(() => _selectedModule = def.key),
+      onTap: () {
+        if (_selectedModule != def.key) {
+          _applyFilter(() => _selectedModule = def.key);
+        }
+      },
       borderRadius: BorderRadius.circular(20),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -1200,14 +1291,8 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 48),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
-          child: const Center(
-            child: CircularProgressIndicator(color: Color(0xFFB8860B)),
-          ),
+          decoration: AppGlass.decoration(context, radius: 16),
+          child: const Center(child: AppLoader()),
         ),
       );
     }
@@ -1218,11 +1303,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
+          decoration: AppGlass.decoration(context, radius: 16),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1252,7 +1333,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
       );
     }
 
-    final list = _filteredTransactions;
+    final list = _pageItems;
 
     if (list.isEmpty) {
       return Padding(
@@ -1260,11 +1341,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.grey.shade200),
-          ),
+          decoration: AppGlass.decoration(context, radius: 16),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -1312,7 +1389,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
       onSelectAll: (_) => _toggleSelectAll(),
       columnSpacing: isNarrow ? 20 : 32,
       horizontalMargin: 24,
-      headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+      headingRowColor: WidgetStateProperty.all(AppGlass.subtleFill(context)),
       dataRowMinHeight: 60,
       // Rows size to whatever the fetched row actually needs. A fixed cap
       // clipped the entries whose title wraps to two lines AND carry two
@@ -1507,16 +1584,24 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
 
     return Card(
       margin: EdgeInsets.symmetric(horizontal: isNarrow ? 12.0 : 24.0),
-      color: Colors.white,
+      color: AppGlass.fill(context),
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: Colors.grey.shade200),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: AppGlass.cardShape(context, radius: 12),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Thin bar while the rest of the book is still loading behind the
+          // rows already shown.
+          SizedBox(
+            height: 3,
+            child: _isLoadingMore
+                ? const LinearProgressIndicator(
+                    color: Color(0xFFB8860B),
+                    backgroundColor: Color(0xFFFDF6E3),
+                  )
+                : null,
+          ),
           Scrollbar(
             controller: scrollController,
             thumbVisibility: true,
@@ -1535,13 +1620,93 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: Colors.grey.shade200)),
             ),
-            child: Text(
-              l10n.accountShowingCount(1, items.length, items.length),
-              style: const TextStyle(fontSize: 12, color: Colors.black54),
-            ),
+            child: _buildPager(items.length, l10n),
           ),
         ],
       ),
+    );
+  }
+
+  /// "Showing 51-100 of 1,234" plus rows-per-page and page navigation.
+  Widget _buildPager(int shownCount, AppLocalizations l10n) {
+    final firstRow = _pageIndex * _pageSize;
+    final total = _filtered.length;
+    final canGoBack = _pageIndex > 0;
+    final canGoForward = _pageIndex < _pageCount - 1;
+
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        Text(
+          l10n.accountShowingCount(
+            total == 0 ? 0 : firstRow + 1,
+            firstRow + shownCount,
+            total,
+          ),
+          style: const TextStyle(fontSize: 12, color: Colors.black54),
+        ),
+        if (_isLoadingMore)
+          Text(
+            'Loading all transactions… ${_transactions.length} so far',
+            style: const TextStyle(fontSize: 12, color: Color(0xFFB8860B)),
+          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.table_rows_outlined,
+                size: 16, color: Colors.black45),
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'Rows per page',
+              child: SizedBox(
+                width: 84,
+                child: AppDropdown<int>(
+                  dense: true,
+                  value: _pageSize,
+                  items: [
+                    for (final size in _pageSizes)
+                      DropdownMenuItem(value: size, child: Text('$size')),
+                  ],
+                  onChanged: _changePageSize,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _pagerButton(Icons.first_page, 'First page',
+                canGoBack ? () => _goToPage(0) : null),
+            _pagerButton(Icons.chevron_left, 'Previous page',
+                canGoBack ? () => _goToPage(_pageIndex - 1) : null),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                '${_pageIndex + 1} / $_pageCount',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black87,
+                ),
+              ),
+            ),
+            _pagerButton(Icons.chevron_right, 'Next page',
+                canGoForward ? () => _goToPage(_pageIndex + 1) : null),
+            _pagerButton(Icons.last_page, 'Last page',
+                canGoForward ? () => _goToPage(_pageCount - 1) : null),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _pagerButton(IconData icon, String tooltip, VoidCallback? onPressed) {
+    return IconButton(
+      icon: Icon(icon, size: 20),
+      tooltip: tooltip,
+      visualDensity: VisualDensity.compact,
+      color: Colors.black87,
+      onPressed: onPressed,
     );
   }
 }
@@ -1580,7 +1745,6 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
   bool get _isEditMode => widget.existingEntry != null;
 
   // ---- Quick Calculator (shown only in Edit mode) ----
-  // ---- Quick Calculator (shown only in Edit mode) ----
   bool _showCalculator = false;
   String _calcDisplay = '0';
   String _calcExpression = '';
@@ -1588,6 +1752,11 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
   String? _calcPendingOperator;
   bool _calcWaitingForOperand = false;
   bool _calcJustEvaluated = false;
+
+  /// The calculator's amount box, which can also be typed into directly.
+  final TextEditingController _calcDisplayController =
+      TextEditingController(text: '0');
+  final FocusNode _calcFocusNode = FocusNode();
 
   double get _calcValue => double.tryParse(_calcDisplay) ?? 0;
 
@@ -1608,7 +1777,12 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
     );
     if (existing != null) {
       _calcDisplay = _formatCalcResult(existing.amount);
+      _calcDisplayController.text = _calcDisplay;
     }
+    // Redraw so the amount box's border shows when it is being edited.
+    _calcFocusNode.addListener(() {
+      if (mounted) setState(() {});
+    });
     _categoryController =
         TextEditingController(text: existing?.category ?? 'Capital');
     _dateController = TextEditingController(
@@ -1625,6 +1799,8 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
     _categoryController.dispose();
     _dateController.dispose();
     _notesController.dispose();
+    _calcDisplayController.dispose();
+    _calcFocusNode.dispose();
     super.dispose();
   }
 
@@ -1670,6 +1846,79 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
     }
   }
 
+  /// Mirrors [_calcDisplay] into the Amount field and the calculator's own
+  /// amount box.
+  void _syncCalcFields() {
+    _amountController.text = _calcDisplay;
+    if (_calcDisplayController.text != _calcDisplay) {
+      _calcDisplayController.value = TextEditingValue(
+        text: _calcDisplay,
+        selection: TextSelection.collapsed(offset: _calcDisplay.length),
+      );
+    }
+  }
+
+  /// Tapping the amount box selects the number when it isn't one being
+  /// typed (a result after "=", or the first number after an operator), so
+  /// typing replaces it — the same as pressing a digit key would.
+  void _calcFocusDisplay() {
+    _calcFocusNode.requestFocus();
+    if (_calcJustEvaluated || _calcWaitingForOperand) {
+      _calcDisplayController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _calcDisplayController.text.length,
+      );
+    }
+  }
+
+  /// The amount box was edited by typing.
+  void _calcTyped(String raw) {
+    // Digits and one decimal point; no leading zeros.
+    var text = raw.replaceAll(RegExp(r'[^0-9.]'), '');
+    final dot = text.indexOf('.');
+    if (dot != -1) {
+      text = text.substring(0, dot + 1) +
+          text.substring(dot + 1).replaceAll('.', '');
+    }
+    text = text.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    if (text.startsWith('.')) text = '0$text';
+
+    setState(() {
+      if (_calcJustEvaluated) {
+        // Editing a result starts a new calculation from it.
+        _calcExpression = '';
+        _calcAccumulator = 0;
+        _calcPendingOperator = null;
+        _calcJustEvaluated = false;
+      }
+      _calcWaitingForOperand = false;
+      _calcDisplay = text.isEmpty ? '0' : text;
+      _syncCalcFields();
+    });
+  }
+
+  /// ⌫ — removes the last digit of the number on the display.
+  void _calcBackspace() {
+    // Right after an operator nothing has been typed yet for the second
+    // number, so there is nothing to remove.
+    if (_calcWaitingForOperand && !_calcJustEvaluated) return;
+    setState(() {
+      if (_calcJustEvaluated) {
+        // Trimming a result starts a new calculation from it.
+        _calcExpression = '';
+        _calcAccumulator = 0;
+        _calcPendingOperator = null;
+        _calcJustEvaluated = false;
+        _calcWaitingForOperand = false;
+      }
+      final trimmed = _calcDisplay.length > 1
+          ? _calcDisplay.substring(0, _calcDisplay.length - 1)
+          : '';
+      _calcDisplay = (trimmed.isEmpty || trimmed == '-') ? '0' : trimmed;
+      _syncCalcFields();
+    });
+  }
+
   void _calcInputDigit(String digit) {
     setState(() {
       if (_calcJustEvaluated) {
@@ -1685,7 +1934,7 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
       } else {
         _calcDisplay = _calcDisplay == '0' ? digit : '$_calcDisplay$digit';
       }
-      _amountController.text = _calcDisplay;
+      _syncCalcFields();
     });
   }
 
@@ -1704,7 +1953,7 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
       } else if (!_calcDisplay.contains('.')) {
         _calcDisplay = '$_calcDisplay.';
       }
-      _amountController.text = _calcDisplay;
+      _syncCalcFields();
     });
   }
 
@@ -1716,7 +1965,7 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
       _calcPendingOperator = null;
       _calcWaitingForOperand = false;
       _calcJustEvaluated = false;
-      _amountController.text = _calcDisplay;
+      _syncCalcFields();
     });
   }
 
@@ -1734,7 +1983,7 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
       _calcPendingOperator = op;
       _calcWaitingForOperand = true;
       _calcJustEvaluated = false;
-      _amountController.text = _calcDisplay;
+      _syncCalcFields();
     });
   }
 
@@ -1750,7 +1999,7 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
       _calcPendingOperator = null;
       _calcWaitingForOperand = true;
       _calcJustEvaluated = true;
-      _amountController.text = _calcDisplay;
+      _syncCalcFields();
     });
   }
 
@@ -2257,21 +2506,79 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
               ),
             ),
           ),
+          // Amount box: tap to type the amount, ⌫ removes the last digit.
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.only(left: 10, top: 2, bottom: 2),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade300),
+              border: Border.all(
+                color: _calcFocusNode.hasFocus
+                    ? const Color(0xFFB8860B)
+                    : Colors.grey.shade300,
+              ),
             ),
-            child: Text(
-              '₹ $_calcDisplay',
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E293B)),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    // The whole box, not just the digits, opens editing.
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _calcFocusDisplay,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        const Text('₹ ', style: _calcDisplayStyle),
+                        Flexible(
+                          child: IntrinsicWidth(
+                            child: TextField(
+                              controller: _calcDisplayController,
+                              focusNode: _calcFocusNode,
+                              enabled: !_isSaving,
+                              textAlign: TextAlign.right,
+                              style: _calcDisplayStyle,
+                              // cursorColor: const Color(0xFFB8860B),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                    RegExp(r'[0-9.]')),
+                              ],
+                              // Every border spelled out: left null, the app
+                              // theme's rounded input borders draw an outline
+                              // around the number.
+                              decoration: const InputDecoration(
+                                hintText: '0',
+                                isCollapsed: true,
+                                filled: false,
+                                contentPadding: EdgeInsets.zero,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                errorBorder: InputBorder.none,
+                                focusedErrorBorder: InputBorder.none,
+                              ),
+                              onTap: _calcFocusDisplay,
+                              onChanged: _calcTyped,
+                              onSubmitted: (_) => _calcFocusNode.unfocus(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.backspace_outlined, size: 20),
+                  color: const Color(0xFFB8860B),
+                  tooltip: 'Delete last digit',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _isSaving ? null : _calcBackspace,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 8),
@@ -2286,6 +2593,9 @@ class _AddLedgerEntrySheetState extends State<AddLedgerEntrySheet> {
       ),
     );
   }
+
+  static const TextStyle _calcDisplayStyle = TextStyle(
+      fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1E293B));
 
   Widget _calcRow(List<String> keys) {
     return Row(children: keys.map(_calcKey).toList());

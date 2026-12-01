@@ -3,8 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass_toast.dart';
-import '../../widgets/page_header.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../services/auth_api_service.dart';
+import '../../theme/glass.dart';
 import '../../widgets/app_upload.dart'; 
 
 class ProfilePage extends StatefulWidget {
@@ -226,9 +228,13 @@ class _ProfilePageState extends State<ProfilePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!widget.showScaffold)
-                const PageHeader(
-                  title: 'My Profile',
-                  subtitle: 'Manage your account details and security',
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: AppHeading(
+                    eyebrow: AppLocalizations.of(context).phProfileEyebrow,
+                    title: AppLocalizations.of(context).phProfileTitle,
+                    subtitle: AppLocalizations.of(context).phProfileSubtitle,
+                  ),
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -321,17 +327,7 @@ class _ProfileHeaderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 24),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 400;
@@ -498,17 +494,7 @@ class _ProfileDetailsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 24),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isNarrow = constraints.maxWidth < 560;

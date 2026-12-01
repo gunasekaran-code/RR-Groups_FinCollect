@@ -24,8 +24,12 @@ import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass_toast.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
 
 String _money(double v) => AgentCollectionItem.formatAmount(v);
 
@@ -207,7 +211,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
                 children: const [
                   SizedBox(
                     height: 320,
-                    child: Center(child: CircularProgressIndicator()),
+                    child: Center(child: AppLoader()),
                   ),
                 ],
               )
@@ -255,29 +259,13 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text("Today's Route",
-                      style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.kTextDark)),
-                  const SizedBox(height: 2),
-                  Text('${summary.totalStops} stops assigned today',
-                      style: const TextStyle(
-                          fontSize: 13, color: AppColors.kTextMuted)),
-                ],
-              ),
-            ),
-            _RefreshButton(onTap: _loadData),
-          ],
+        AppHeading(
+          eyebrow: AppLocalizations.of(context).phRouteEyebrow,
+          title: AppLocalizations.of(context).phRouteTitle,
+          subtitle: '${summary.totalStops} stops assigned today',
+          bottomSpacing: 12,
+          actions: [_RefreshButton(onTap: _loadData)],
         ),
-        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
@@ -405,11 +393,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
         if (stops.isEmpty)
           Container(
             height: 160,
-            decoration: BoxDecoration(
-              color: AppColors.kSurface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.kBorder),
-            ),
+            decoration: AppGlass.decoration(context, radius: 20),
             child: const EmptyState(
               icon: Icons.check_circle_outline_rounded,
               title: 'All caught up',
@@ -474,29 +458,13 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Agent Map',
-                      style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.kTextDark)),
-                  const SizedBox(height: 2),
-                  Text('${summary.totalAgents} agents in the field',
-                      style: const TextStyle(
-                          fontSize: 13, color: AppColors.kTextMuted)),
-                ],
-              ),
-            ),
-            _RefreshButton(onTap: _loadData),
-          ],
+        AppHeading(
+          eyebrow: AppLocalizations.of(context).phAgentMapEyebrow,
+          title: AppLocalizations.of(context).phAgentMapTitle,
+          subtitle: '${summary.totalAgents} agents being tracked live',
+          bottomSpacing: 12,
+          actions: [_RefreshButton(onTap: _loadData)],
         ),
-        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
@@ -587,11 +555,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
         if (agents.isEmpty)
           Container(
             height: 200,
-            decoration: BoxDecoration(
-              color: AppColors.kSurface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.kBorder),
-            ),
+            decoration: AppGlass.decoration(context, radius: 20),
             child: const EmptyState(
               icon: Icons.support_agent_outlined,
               title: 'No agents found',
@@ -650,11 +614,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     if (empty) {
       return Container(
         height: 200,
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.kBorder),
-        ),
+        decoration: AppGlass.decoration(context, radius: 20),
         child: EmptyState(
           icon: Icons.map_outlined,
           title: emptyTitle,
@@ -738,11 +698,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
   Widget _buildLegend(List<_LegendEntry> entries) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Row(
         children: [
           for (var i = 0; i < entries.length; i++) ...[
@@ -793,18 +749,7 @@ class _StopCard extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -995,18 +940,7 @@ class _AgentCard extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1390,11 +1324,7 @@ class _RouteStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Row(
         children: [
           Container(
@@ -1464,11 +1394,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1610,11 +1536,7 @@ class _RefreshButton extends StatelessWidget {
         width: 48,
         height: 48,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.kBorder),
-        ),
+        decoration: AppGlass.decoration(context, radius: 12),
         child: const Icon(Icons.refresh_rounded, color: AppColors.kTextDark),
       ),
     );

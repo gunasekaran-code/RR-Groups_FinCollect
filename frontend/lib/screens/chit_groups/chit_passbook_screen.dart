@@ -7,6 +7,7 @@ import '../../models/chit_passbook.dart';
 import '../../services/chit_group_api_service.dart';
 import '../../widgets/app_shell.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_loader.dart';
 
 String _fmtCurrency(double? amount) {
   if (amount == null) return '₹0';
@@ -80,7 +81,7 @@ class _ChitPassbookScreenState extends State<ChitPassbookScreen> {
         child: RefreshIndicator(
           onRefresh: _load,
           child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: AppLoader())
               : _loadError != null
                   ? _buildError()
                   : _buildContent(context),

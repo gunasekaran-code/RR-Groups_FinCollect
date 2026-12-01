@@ -2,8 +2,8 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
+import '../../services/push_notification_service.dart';
 import '../../services/session_service.dart';
-import '../../widgets/app_update_dialog.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -28,9 +28,6 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _goldWaveShift;
 
   bool _exiting = false;
-
-  // Store version check runs alongside the intro animation.
-  late final Future<bool> _updateCheck = AppUpdateChecker.isUpdateAvailable();
 
   @override
   void initState() {
@@ -89,7 +86,6 @@ class _SplashScreenState extends State<SplashScreen>
       CurvedAnimation(parent: _goldController, curve: Curves.easeInOutCubic),
     );
 
-    _updateCheck; // start the store lookup now
     _introController.forward();
     _scheduleSequence();
   }
@@ -107,23 +103,21 @@ class _SplashScreenState extends State<SplashScreen>
     await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
 
-    // A newer version on the store blocks the app until the user updates.
-    if (await _updateCheck) {
-      if (!mounted) return;
-      await AppUpdateChecker.showUpdateDialog(context);
-      return;
-    }
-    if (!mounted) return;
-
     setState(() => _exiting = true);
     await Future.delayed(const Duration(milliseconds: 420));
     if (!mounted) return;
 
     final user = SessionService.instance.currentUser;
     final nextRoute = user == null ? AppRoutes.login : AppRoutes.dashboard;
-    Navigator.of(context).pushReplacementNamed(
+    final navigator = Navigator.of(context);
+    navigator.pushReplacementNamed(
       nextRoute,
     );
+    // Launched by tapping a push notification: show it on top of the
+    // dashboard, so Back still lands somewhere sensible.
+    if (PushNotificationService.instance.takePendingOpen() && user != null) {
+      navigator.pushNamed(AppRoutes.notifications);
+    }
   }
 
   @override

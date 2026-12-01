@@ -15,6 +15,10 @@ import 'repayment_close_screen.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../loans/loans_screen.dart' show friendlyCollectionTypeLabel;
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_dropdown.dart';
+import '../../widgets/app_heading.dart';
 
 class RepaymentScheduleScreen extends StatefulWidget {
   const RepaymentScheduleScreen({super.key});
@@ -247,7 +251,7 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
         final isNarrow = constraints.maxWidth < 700;
         return AppShell(
           currentRoute: AppRoutes.repayment,
-          title: l10n.repaymentTitle,
+          title: l10n.phRepaymentNav,
           body: RefreshIndicator(
             onRefresh: _loadSchedule,
             child: SingleChildScrollView(
@@ -264,7 +268,7 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
                   if (_loading)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 60),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(child: AppLoader()),
                     )
                   else if (_error != null)
                     _buildErrorState(l10n)
@@ -308,96 +312,54 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
     );
   }
 
-  // Header — subtitle + the "Record Collection" action. Only admins/agents
-  // may write collections (the backend rejects a customer's POST with a
-  // 403), so the button is hidden for customer accounts rather than shown
-  // and left to fail.
-  Widget _buildHeader(
-      BuildContext context, bool isNarrow, AppLocalizations l10n) {
-    final subtitle = Text(
-      l10n.repaymentSubtitle,
-      style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
-    );
-    final closeButton = (_isCustomer || _selectedLoan == null)
-        ? null
-        : OutlinedButton.icon(
-            onPressed: _openCloseLoan,
-            icon: const Icon(Icons.lock_outline, size: 20),
-            label: const Text('Close Loan / கடனை முடி'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.kGoldDark,
-              side: const BorderSide(color: AppColors.kGold),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-          );
-    final recordButton = _isCustomer
-        ? null
-        : ElevatedButton.icon(
-            onPressed: _goToCollections,
-            icon: const Icon(Icons.payments_outlined, size: 20),
-            label: Text(l10n.repaymentRecordCollectionButton),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.kGold,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: AppColors.kGold.withOpacity(0.4),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-          );
 
-    if (isNarrow) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          subtitle,
-          if (recordButton != null) ...[
-            const SizedBox(height: 16),
-            SizedBox(width: double.infinity, child: recordButton),
-          ],
-          if (closeButton != null) ...[
-            const SizedBox(height: 12),
-            SizedBox(width: double.infinity, child: closeButton),
-          ],
-        ],
-      );
-    }
+ Widget _buildHeader(
+    BuildContext context, bool isNarrow, AppLocalizations l10n) {
+  return AppHeading(
+    eyebrow: l10n.phRepaymentEyebrow,
+    title: l10n.phRepaymentTitle,
+    subtitle: l10n.repaymentSubtitle,
+    bottomSpacing: 24,
+    actions: [
+      if (!_isCustomer && _selectedLoan != null)
+        OutlinedButton.icon(
+          onPressed: _openCloseLoan,
+          icon: const Icon(Icons.lock_outline, size: 20),
+          label: const Text('Close Loan / கடனை முடி'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.kGoldDark,
+            side: const BorderSide(color: AppColors.kGold),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      if (!_isCustomer)
+        ElevatedButton.icon(
+          onPressed: _goToCollections,
+          icon: const Icon(Icons.payments_outlined, size: 20),
+          label: Text(l10n.repaymentRecordCollectionButton),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.kGold,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: AppColors.kGold.withOpacity(0.4),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+    ],
+  );
+}
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: subtitle),
-        if (closeButton != null) ...[
-          closeButton,
-          const SizedBox(width: 12),
-        ],
-        if (recordButton != null) recordButton,
-      ],
-    );
-  }
-
-  // Loan selector card — gold header strip over the picker, matching the
+// Loan selector card — gold header strip over the picker, matching the
   // loan cards.
   Widget _buildLoanSelector(AppLocalizations l10n) {
     final selected = _selectedLoan;
 
     Widget frame({required Widget header, Widget? body}) => Container(
-          decoration: BoxDecoration(
-            color: AppColors.kSurface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.kBorder),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.ink900.withValues(alpha: 0.05),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
+          decoration: AppGlass.decoration(context, radius: 16),
           clipBehavior: Clip.antiAlias,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -486,30 +448,10 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
         children: [
           _buildLoanSearch(l10n),
           const SizedBox(height: 10),
-          DropdownButtonFormField<LoanRecord>(
-            // Rebuilt when a loan is picked from the search results, since
-            // initialValue is only read once.
-            key: ValueKey(_selectedLoan?.id),
-            initialValue: _selectedLoan,
-            isExpanded: true,
-            decoration: InputDecoration(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.kBorder),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.kBorder),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide:
-                    const BorderSide(color: AppColors.kGold, width: 1.4),
-              ),
-            ),
-            hint: Text(l10n.repaymentSelectLoanHint),
+          AppDropdown<LoanRecord>(
+            // Shows whichever loan is picked, including from the search.
+            value: _selectedLoan,
+            hintText: l10n.repaymentSelectLoanHint,
             items: _loanOptions
                 .map((loan) => DropdownMenuItem<LoanRecord>(
                       value: loan,
@@ -732,10 +674,7 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.kSurface,
-                borderRadius: BorderRadius.circular(20),
-              ),
+              decoration: AppGlass.decoration(context, radius: 20),
               child: Text(
                 l10n.repaymentAccruedPenaltyLabel(
                     LoanRecord.formatRupees(totalPenalty)),
@@ -1029,11 +968,7 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
       return Container(
         padding: const EdgeInsets.all(24),
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          border: Border.all(color: AppColors.kBorder),
-          borderRadius: BorderRadius.circular(16),
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           children: [
             Container(
@@ -1080,18 +1015,7 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
     }
 
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink900.withValues(alpha: 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: LayoutBuilder(builder: (context, constraints) {
@@ -1127,23 +1051,13 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
                 const TextStyle(color: AppColors.kTextDark, fontSize: 13),
             columns: [
               DataColumn(label: Text(l10n.repaymentColInstNo)),
-              // Date columns share surplus width on desktop, creating a
-              // deliberate gap before the financial columns. On narrower
-              // screens they collapse to their intrinsic width and the table
-              // remains horizontally scrollable.
-              DataColumn(
-                label: Text(l10n.repaymentColDueDate),
-                columnWidth: const MaxColumnWidth(
-                    IntrinsicColumnWidth(), FlexColumnWidth()),
-              ),
+              DataColumn(label: Text(l10n.repaymentColDueDate)),
               DataColumn(
                 label: Align(
                   alignment: Alignment.center,
                   child: Text(l10n.repaymentColPaidDate),
                 ),
                 headingRowAlignment: MainAxisAlignment.center,
-                columnWidth: const MaxColumnWidth(
-                    IntrinsicColumnWidth(), FlexColumnWidth(1.25)),
               ),
               DataColumn(label: Text(l10n.repaymentColEmiAmount)),
               DataColumn(label: Text(l10n.repaymentColPaid)),

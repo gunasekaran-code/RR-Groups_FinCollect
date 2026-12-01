@@ -6,7 +6,6 @@ import '../../theme/glass_toast.dart';
 import '../../widgets/app_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../widgets/page_header.dart';
 import '../../theme/confirm_dialog.dart';
 import '../../services/photo_service.dart';
 import '../../widgets/app_upload.dart';
@@ -19,6 +18,11 @@ import '../agent/agent_page.dart' show StatCard;
 import 'customer_documents_download.dart';
 import '../../widgets/responsive_stat_grid.dart';
 import '../../widgets/phone_numbers_field.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_dropdown.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
 
 // ---------------------------------------------------------
 // Shared helpers for decoding & rendering stored photos.
@@ -253,7 +257,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
+      builder: (_) => const Center(child: AppLoader()),
     );
     Customer? full;
     String? error;
@@ -374,8 +378,6 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final isNarrow = MediaQuery.of(context).size.width < 700;
     final filtered = _customers.where((c) {
       final matchesName =
@@ -388,21 +390,20 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return AppShell(
       currentRoute: AppRoutes.customers,
       title: 'Customers',
+      // Transparent so the shell's glass backdrop shows through.
       body: Container(
-        color: theme.scaffoldBackgroundColor,
+        color: Colors.transparent,
         child: RefreshIndicator(
           onRefresh: _loadCustomers,
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const PageHeader(
-                title: 'Customers',
-                subtitle: 'Manage customer profiles and loan accounts',
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  const SizedBox(width: 12),
+              AppHeading(
+                eyebrow: AppLocalizations.of(context).phCustomersEyebrow,
+                title: AppLocalizations.of(context).phCustomersTitle,
+                subtitle: AppLocalizations.of(context).phCustomersSubtitle,
+                bottomSpacing: 16,
+                actions: [
                   ElevatedButton.icon(
                     onPressed: () => _showCustomerFormModal(),
                     icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
@@ -410,17 +411,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
               _buildStatsRow(isNarrow),
               const SizedBox(height: 24),
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border:
-                      Border.all(color: scheme.outline.withValues(alpha: 0.2)),
-                ),
+                decoration: AppGlass.decoration(context, radius: 16),
                 child: Column(
                   children: [
                     TextField(
@@ -431,35 +426,17 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: scheme.outline.withValues(alpha: 0.2)),
-                        color: scheme.surface,
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          isExpanded: true,
-                          value: _statusFilter,
-                          icon: const Icon(Icons.unfold_more,
-                              size: 20, color: AppColors.kTextMuted),
-                          items: ['All Status', 'Active', 'Overdue', 'Inactive']
-                              .map((s) => DropdownMenuItem(
-                                    value: s,
-                                    child: Text(s,
-                                        style: const TextStyle(
-                                            color: AppColors.kTextDark)),
-                                  ))
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _statusFilter = val);
-                            }
-                          },
-                        ),
-                      ),
+                    AppDropdown<String>(
+                      value: _statusFilter,
+                      items: ['All Status', 'Active', 'Overdue', 'Inactive']
+                          .map(
+                              (s) => DropdownMenuItem(value: s, child: Text(s)))
+                          .toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() => _statusFilter = val);
+                        }
+                      },
                     ),
                   ],
                 ),
@@ -468,7 +445,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 48),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: AppLoader()),
                 )
               else if (_error != null)
                 Padding(
@@ -552,6 +529,7 @@ class _CustomerViewSheet extends StatefulWidget {
 class _CustomerViewSheetState extends State<_CustomerViewSheet> {
   late Customer customer = widget.customer;
   bool _loading = true;
+
   /// Label of the document being saved, so only its card shows a spinner.
   String? _savingDoc;
 
@@ -566,6 +544,7 @@ class _CustomerViewSheetState extends State<_CustomerViewSheet> {
         role == UserRole.owner ||
         role == UserRole.agent;
   }
+
   String? _error;
 
   List<AgentOption> get agents => widget.agents;
@@ -717,10 +696,10 @@ class _CustomerViewSheetState extends State<_CustomerViewSheet> {
             'photo_url'),
         _DocEntry('Aadhaar Front', Icons.badge_outlined,
             customer.aadhaarFrontUrl, 'aadhaar_front_url'),
-        _DocEntry('Aadhaar Back', Icons.badge_outlined,
-            customer.aadhaarBackUrl, 'aadhaar_back_url'),
-        _DocEntry('PAN Card', Icons.credit_card_outlined, customer.panUrl,
-            'pan_url'),
+        _DocEntry('Aadhaar Back', Icons.badge_outlined, customer.aadhaarBackUrl,
+            'aadhaar_back_url'),
+        _DocEntry(
+            'PAN Card', Icons.credit_card_outlined, customer.panUrl, 'pan_url'),
         _DocEntry('Signature', Icons.draw_outlined, customer.signatureUrl,
             'signature_url'),
       ];
@@ -990,8 +969,7 @@ class _DocThumbCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 6, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                 child: Column(
                   children: [
                     Text(
@@ -1160,11 +1138,7 @@ class _CustomerCard extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         children: [
           Row(
@@ -1451,7 +1425,7 @@ class _CustomerFormState extends State<_CustomerForm> {
     }
   }
 
-Future<void> _pickPhotoFor(_PhotoSlot slot) async {
+  Future<void> _pickPhotoFor(_PhotoSlot slot) async {
     try {
       final XFile? picked = await AppUpload.showImagePickerModal(
         context,
@@ -1559,7 +1533,8 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
     if (value.isEmpty) return null; // optional
     final parsed = double.tryParse(value);
     if (parsed == null) return 'Enter a valid number';
-    if (parsed < -90 || parsed > 90) return 'Latitude must be between -90 and 90';
+    if (parsed < -90 || parsed > 90)
+      return 'Latitude must be between -90 and 90';
     return null;
   }
 
@@ -1584,7 +1559,8 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
 
   String? _validatePassword(String? v) {
     final value = v ?? '';
-    if (value.isEmpty) return null; // optional unless portal login is configured
+    if (value.isEmpty)
+      return null; // optional unless portal login is configured
     if (value.length < 6) return 'Password must be at least 6 characters';
     return null;
   }
@@ -1800,8 +1776,7 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
                 ),
 
                 const SizedBox(height: 4),
-                _sectionLabel(
-                    Icons.groups_outlined, 'Assignment & Location'),
+                _sectionLabel(Icons.groups_outlined, 'Assignment & Location'),
                 const SizedBox(height: 12),
 
                 // ASSIGNED AGENT
@@ -1816,36 +1791,19 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
                               fontWeight: FontWeight.w600,
                               color: AppColors.kTextMuted)),
                       const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.kBorder),
-                          color: AppColors.kBackground,
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String?>(
-                            isExpanded: true,
-                            value: _assignedAgentId,
-                            hint: const Text('Unassigned',
-                                style: TextStyle(color: AppColors.kTextMuted)),
-                            icon: const Icon(Icons.unfold_more,
-                                size: 20, color: AppColors.kTextMuted),
-                            items: [
-                              const DropdownMenuItem<String?>(
-                                  value: null, child: Text('Unassigned')),
-                              ...widget.agents
-                                  .map((a) => DropdownMenuItem<String?>(
-                                        value: a.id,
-                                        child: Text(a.fullName,
-                                            style: const TextStyle(
-                                                color: AppColors.kTextDark)),
-                                      )),
-                            ],
-                            onChanged: (val) =>
-                                setState(() => _assignedAgentId = val),
-                          ),
-                        ),
+                      AppDropdown<String?>(
+                        value: _assignedAgentId,
+                        hintText: 'Unassigned',
+                        items: [
+                          const DropdownMenuItem<String?>(
+                              value: null, child: Text('Unassigned')),
+                          ...widget.agents.map((a) => DropdownMenuItem<String?>(
+                                value: a.id,
+                                child: Text(a.fullName),
+                              )),
+                        ],
+                        onChanged: (val) =>
+                            setState(() => _assignedAgentId = val),
                       ),
                     ],
                   ),
@@ -1876,8 +1834,7 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
                                   color: AppColors.kTextDark)),
                         ],
                       ),
-                      const Text(
-                          "Pin the customer's location for field visits",
+                      const Text("Pin the customer's location for field visits",
                           style: TextStyle(
                               fontSize: 12, color: AppColors.kTextMuted)),
                       const SizedBox(height: 12),
@@ -1936,17 +1893,13 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
                           ? Column(
                               children: [
                                 _buildInputField(
-                                    'Latitude',
-                                    'Enter latitude',
-                                    _latCtrl,
+                                    'Latitude', 'Enter latitude', _latCtrl,
                                     validator: _validateLatitude,
                                     keyboardType:
                                         const TextInputType.numberWithOptions(
                                             decimal: true, signed: true)),
                                 _buildInputField(
-                                    'Longitude',
-                                    'Enter longitude',
-                                    _lngCtrl,
+                                    'Longitude', 'Enter longitude', _lngCtrl,
                                     validator: _validateLongitude,
                                     keyboardType:
                                         const TextInputType.numberWithOptions(
@@ -1958,19 +1911,15 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
                               children: [
                                 Expanded(
                                     child: _buildInputField(
-                                        'Latitude',
-                                        'Enter latitude',
-                                        _latCtrl,
+                                        'Latitude', 'Enter latitude', _latCtrl,
                                         validator: _validateLatitude,
                                         keyboardType: const TextInputType
                                             .numberWithOptions(
                                             decimal: true, signed: true))),
                                 const SizedBox(width: 12),
                                 Expanded(
-                                    child: _buildInputField(
-                                        'Longitude',
-                                        'Enter longitude',
-                                        _lngCtrl,
+                                    child: _buildInputField('Longitude',
+                                        'Enter longitude', _lngCtrl,
                                         validator: _validateLongitude,
                                         keyboardType: const TextInputType
                                             .numberWithOptions(
@@ -2172,8 +2121,8 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
                               ),
                               onPressed: () => Navigator.pop(context),
                               child: const Text('Cancel',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w600)),
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w600)),
                             ),
                           ),
                         ],
@@ -2190,8 +2139,8 @@ Future<void> _pickPhotoFor(_PhotoSlot slot) async {
                               ),
                               onPressed: () => Navigator.pop(context),
                               child: const Text('Cancel',
-                                  style: TextStyle(
-                                      fontWeight: FontWeight.w600)),
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w600)),
                             ),
                           ),
                           const SizedBox(width: 16),
@@ -2362,8 +2311,8 @@ class _PhotoUploadCard extends StatelessWidget {
                   child: GestureDetector(
                     onTap: _hasImage ? onPreview : onPick,
                     child: ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(14)),
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(14)),
                       child: _hasImage
                           ? DocumentImage(data: data, fit: BoxFit.cover)
                           : Container(
@@ -2373,8 +2322,7 @@ class _PhotoUploadCard extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(icon,
-                                        size: 24,
-                                        color: AppColors.kTextMuted),
+                                        size: 24, color: AppColors.kTextMuted),
                                     const SizedBox(height: 4),
                                     const Text(
                                       'Tap to upload',

@@ -19,6 +19,11 @@ import '../../models/chit_schedule.dart';
 import '../../models/chit_auction.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_heading.dart';
+import '../../widgets/app_date&time.dart';
+import '../../widgets/app_dropdown.dart';
 
 // Shared paid/partial/overdue/pending pill styling — used by the Member
 // Collections table row and the Installment Schedule's payment status
@@ -99,11 +104,12 @@ class _OverrideScheduleSheetState extends State<_OverrideScheduleSheet> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _dueDate,
+      initial: _dueDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null && mounted) setState(() => _dueDate = picked);
   }
@@ -609,8 +615,9 @@ class _ChitGroupsScreenState extends State<ChitGroupsScreen> {
     return AppShell(
       currentRoute: AppRoutes.chitGroups,
       title: l10n.chitGroupsTitle,
+      // Transparent so the shell's glass backdrop shows through.
       body: Container(
-        color: Theme.of(context).scaffoldBackgroundColor,
+        color: Colors.transparent,
         child: RefreshIndicator(
           onRefresh: _loadGroups,
           child: LayoutBuilder(builder: (context, constraints) {
@@ -627,7 +634,7 @@ class _ChitGroupsScreenState extends State<ChitGroupsScreen> {
                 const SizedBox(height: 20),
                 if (!_isLoading && _loadError == null) _buildStatGrid(),
                 if (_isLoading)
-                  const Center(child: CircularProgressIndicator())
+                  const Center(child: AppLoader())
                 else if (_loadError != null)
                   Column(
                     children: [
@@ -662,39 +669,23 @@ class _ChitGroupsScreenState extends State<ChitGroupsScreen> {
   }
 
   Widget _buildHeader(bool isNarrow, AppLocalizations l10n) {
-    final subtitle = Text(
-      l10n.chitGroupsSubtitle,
-      style: const TextStyle(fontSize: 14, color: AppColors.kTextMuted),
-    );
-    final createButton = ElevatedButton.icon(
-      onPressed: _showCreateGroupModal,
-      icon: const Icon(Icons.add),
-      label: Text(
-        l10n.createGroupButton,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-      style: ElevatedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      ),
-    );
-
-    if (isNarrow || !_isAdmin) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          subtitle,
-          if (_isAdmin) ...[
-            const SizedBox(height: 16),
-            createButton,
-          ],
-        ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(child: subtitle),
-        const SizedBox(width: 16),
-        createButton,
+    // Creating is an admin-only action.
+    return AppHeading(
+      eyebrow: l10n.phChitGroupsEyebrow,
+      title: l10n.phChitGroupsTitle,
+      subtitle: l10n.chitGroupsSubtitle,
+      bottomSpacing: 0,
+      actions: [
+        if (_isAdmin)
+          ElevatedButton.icon(
+            onPressed: _showCreateGroupModal,
+            icon: const Icon(Icons.add),
+            label: Text(l10n.createGroupButton,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            ),
+          ),
       ],
     );
   }
@@ -757,18 +748,7 @@ class _ChitGroupsScreenState extends State<ChitGroupsScreen> {
     if (isNarrow) {
       return Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.ink900.withValues(alpha: 0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -952,18 +932,7 @@ class _ChitGroupsScreenState extends State<ChitGroupsScreen> {
     return GestureDetector(
       onTap: () => _openGroupDetails(group),
       child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.ink900.withValues(alpha: 0.05),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1140,18 +1109,7 @@ class _ChitGroupsScreenState extends State<ChitGroupsScreen> {
 
   Widget _buildGroupTable(List<ChitGroup> groups, AppLocalizations l10n) {
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink900.withValues(alpha: 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: LayoutBuilder(builder: (context, constraints) {
@@ -1681,11 +1639,12 @@ class _GroupFormSheetState extends State<_GroupFormSheet> {
   }
 
   Future<void> _pickStartDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _startDate ?? DateTime.now(),
+      initial: _startDate ?? DateTime.now(),
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      mode: AppDateTimeMode.date,
     );
     if (picked == null) return;
     setState(() {
@@ -2074,9 +2033,8 @@ class _GroupFormSheetState extends State<_GroupFormSheet> {
                           fontWeight: FontWeight.bold,
                           color: AppColors.kTextMuted)),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: _drawFrequency,
-                    isExpanded: true,
+                  AppDropdown<String>(
+                    value: _drawFrequency,
                     items: _drawFrequencyOptions
                         .map((f) => DropdownMenuItem(
                               value: f,
@@ -2086,7 +2044,6 @@ class _GroupFormSheetState extends State<_GroupFormSheet> {
                     onChanged: (v) {
                       if (v != null) _onDrawFrequencyChanged(v);
                     },
-                    decoration: const InputDecoration(isDense: true),
                   ),
                   if (_showIntervalField) ...[
                     const SizedBox(height: 16),
@@ -2144,8 +2101,8 @@ class _GroupFormSheetState extends State<_GroupFormSheet> {
                           fontWeight: FontWeight.bold,
                           color: AppColors.kTextMuted)),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<ChitGroupStatus>(
-                    initialValue: _status,
+                  AppDropdown<ChitGroupStatus>(
+                    value: _status,
                     items: ChitGroupStatus.values
                         .map((status) => DropdownMenuItem(
                               value: status,
@@ -2155,7 +2112,6 @@ class _GroupFormSheetState extends State<_GroupFormSheet> {
                     onChanged: (value) => setState(() {
                       if (value != null) _status = value;
                     }),
-                    decoration: const InputDecoration(isDense: true),
                   ),
                   _buildScheduleConfigSection(),
                   const SizedBox(height: 24),
@@ -2207,11 +2163,7 @@ class _ScheduleConfigItemCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
+      decoration: AppGlass.decoration(context, radius: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2235,11 +2187,12 @@ class _ScheduleConfigItemCard extends StatelessWidget {
               ),
               InkWell(
                 onTap: () async {
-                  final picked = await showDatePicker(
+                  final picked = await AppDateTimePicker.show(
                     context: context,
-                    initialDate: config.dueDate,
+                    initial: config.dueDate,
                     firstDate: DateTime(2000),
                     lastDate: DateTime(2100),
+                    mode: AppDateTimeMode.date,
                   );
                   if (picked != null) onDateChanged(picked);
                 },
@@ -2912,7 +2865,7 @@ class _GroupDetailsFrameState extends State<_GroupDetailsFrame> {
                   child: _isLoading
                       ? const Padding(
                           padding: EdgeInsets.symmetric(vertical: 40),
-                          child: Center(child: CircularProgressIndicator()),
+                          child: Center(child: AppLoader()),
                         )
                       : _loadError != null
                           ? Column(
@@ -3124,13 +3077,15 @@ class _GroupDetailsFrameState extends State<_GroupDetailsFrame> {
           )
         else
           // Wrapping the table in a horizontal scroll view makes it mobile responsive
-          SingleChildScrollView(
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
+            physics: const ClampingScrollPhysics(),
             child: ConstrainedBox(
-              // Ensures the table expands to at least the full width of the screen
-              constraints: BoxConstraints(
-                  minWidth: MediaQuery.of(context).size.width - 48),
+              // At least as wide as the dialog body (not the whole screen), so
+              // it only scrolls when the columns don't fit and stops at the
+              // table's edges instead of running into empty space.
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -3157,6 +3112,7 @@ class _GroupDetailsFrameState extends State<_GroupDetailsFrame> {
                 ],
               ),
             ),
+          ),
           ),
       ],
     );
@@ -3325,7 +3281,7 @@ class _GroupDetailsFrameState extends State<_GroupDetailsFrame> {
         if (_loadingSchedules)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: AppLoader()),
           )
         else if (_scheduleLoadError != null)
           Container(
@@ -3391,7 +3347,7 @@ class _GroupDetailsFrameState extends State<_GroupDetailsFrame> {
         if (_loadingAuctions)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: AppLoader()),
           )
         else if (_auctionLoadError != null)
           Container(
@@ -3530,11 +3486,12 @@ class _ChitCollectionSheetState extends State<_ChitCollectionSheet> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _date,
+      initial: _date,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null) setState(() => _date = picked);
   }
@@ -3673,9 +3630,9 @@ class _ChitCollectionSheetState extends State<_ChitCollectionSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _label(l10n.paymentMethodLabel, required: true),
-                          DropdownButtonFormField<String>(
-                            initialValue: _method,
-                            decoration: _decoration(l10n.selectMethodHint),
+                          AppDropdown<String>(
+                            value: _method,
+                            hintText: l10n.selectMethodHint,
                             items: _methods
                                 .map((method) => DropdownMenuItem(
                                     value: method, child: Text(method)))
@@ -4313,11 +4270,9 @@ class _AddMemberFrameState extends State<_AddMemberFrame> {
                                     child: Text(l10n.retryButton)),
                               ],
                             )
-                          : DropdownButtonFormField<ChitCustomerOption>(
-                              initialValue: _selectedCustomer,
-                              isExpanded: true,
-                              decoration: const InputDecoration(isDense: true),
-                              hint: Text(l10n.selectCustomerHint),
+                          : AppDropdown<ChitCustomerOption>(
+                              value: _selectedCustomer,
+                              hintText: l10n.selectCustomerHint,
                               items: _customers
                                   .map((c) => DropdownMenuItem(
                                         value: c,
@@ -4945,18 +4900,7 @@ class _AuctionCard extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink900.withOpacity(0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -5488,11 +5432,12 @@ class _RecordAuctionSheetState extends State<_RecordAuctionSheet> {
   double get _dividendShare => (_bid - _commission).clamp(0, double.infinity);
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _auctionDate,
+      initial: _auctionDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null && mounted) setState(() => _auctionDate = picked);
   }
@@ -5611,13 +5556,11 @@ class _RecordAuctionSheetState extends State<_RecordAuctionSheet> {
                   ],
                 )),
                 const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: widget.members.any((m) => m.id == _memberId)
+                AppDropdown<String>(
+                  value: widget.members.any((m) => m.id == _memberId)
                       ? _memberId
                       : null,
-                  isExpanded: true,
-                  hint: const Text('Select a member…'),
-                  decoration: _auctionFieldDecoration(),
+                  hintText: 'Select a member…',
                   items: widget.members
                       .map((m) => DropdownMenuItem(
                             value: m.id,
@@ -5860,11 +5803,12 @@ class _PayOutAuctionSheetState extends State<_PayOutAuctionSheet> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _date,
+      initial: _date,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null && mounted) setState(() => _date = picked);
   }
@@ -6004,10 +5948,8 @@ class _PayOutAuctionSheetState extends State<_PayOutAuctionSheet> {
                             ],
                           )),
                           const SizedBox(height: 8),
-                          DropdownButtonFormField<String>(
-                            initialValue: _method,
-                            isExpanded: true,
-                            decoration: _auctionFieldDecoration(),
+                          AppDropdown<String>(
+                            value: _method,
                             items: _methods
                                 .map((m) =>
                                     DropdownMenuItem(value: m, child: Text(m)))
@@ -6149,11 +6091,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

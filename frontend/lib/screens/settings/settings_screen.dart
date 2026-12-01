@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
 import '../../theme/glass_toast.dart';
 import '../../theme/locale_controller.dart';
 import '../../theme/theme_controller.dart';
@@ -9,9 +11,12 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../models/user_role.dart';
 import '../../services/session_service.dart';
 import '../../services/auth_api_service.dart';
+import '../../services/api_client.dart' as api show ApiException;
+import '../../services/notification_settings_service.dart';
 import '../../screens/help/contact_support_screen.dart';
 import '../../screens/help/faq_screen.dart';
 import '../../widgets/user_avatar.dart';
+import '../../theme/glass.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -23,9 +28,104 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _paymentReminders = true;
   bool _groupUpdates = true;
-  // bool _biometricLogin = false;
-  
+  String? _settingsId;
+  bool _savingPaymentReminders = false;
+  bool _savingGroupUpdates = false;
+  final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
+
   bool get _darkMode => ThemeController.mode.value == ThemeMode.dark;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNotificationSettings();
+  }
+
+  Future<void> _loadNotificationSettings() async {
+    try {
+      final s = await NotificationSettingsService.instance.fetch();
+      if (!mounted || s == null) return;
+      setState(() {
+        _settingsId = s.id;
+        _paymentReminders = s.paymentReminders;
+        _groupUpdates = s.groupUpdates;
+      });
+    } catch (_) {
+      // Keep defaults; the next toggle will retry against the server.
+    }
+  }
+
+  Future<void> _togglePaymentReminders(bool value) async {
+    final l10n = AppLocalizations.of(context);
+    final previous = _paymentReminders;
+    setState(() {
+      _paymentReminders = value;
+      _savingPaymentReminders = true;
+    });
+    try {
+      final saved = await NotificationSettingsService.instance
+          .setPaymentReminders(_settingsId, value);
+      if (!mounted) return;
+      setState(() {
+        _settingsId = saved.id ?? _settingsId;
+        _paymentReminders = saved.paymentReminders;
+      });
+      ToastService.show(
+        title: saved.paymentReminders
+            ? l10n.paymentRemindersOn
+            : l10n.paymentRemindersOff,
+        message: saved.paymentReminders
+            ? l10n.paymentRemindersOnMsg
+            : l10n.paymentRemindersOffMsg,
+        type: saved.paymentReminders ? ToastType.success : ToastType.warning,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _paymentReminders = previous);
+      _showSaveError(e, l10n);
+    } finally {
+      if (mounted) setState(() => _savingPaymentReminders = false);
+    }
+  }
+
+  Future<void> _toggleGroupUpdates(bool value) async {
+    final l10n = AppLocalizations.of(context);
+    final previous = _groupUpdates;
+    setState(() {
+      _groupUpdates = value;
+      _savingGroupUpdates = true;
+    });
+    try {
+      final saved = await NotificationSettingsService.instance
+          .setGroupUpdates(_settingsId, value);
+      if (!mounted) return;
+      setState(() {
+        _settingsId = saved.id ?? _settingsId;
+        _groupUpdates = saved.groupUpdates;
+      });
+      ToastService.show(
+        title: saved.groupUpdates ? l10n.groupUpdatesOn : l10n.groupUpdatesOff,
+        message: saved.groupUpdates
+            ? l10n.groupUpdatesOnMsg
+            : l10n.groupUpdatesOffMsg,
+        type: saved.groupUpdates ? ToastType.success : ToastType.warning,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _groupUpdates = previous);
+      _showSaveError(e, l10n);
+    } finally {
+      if (mounted) setState(() => _savingGroupUpdates = false);
+    }
+  }
+
+  void _showSaveError(Object e, AppLocalizations l10n) {
+    ToastService.show(
+      title: l10n.notificationSettingFailed,
+      message: e is api.ApiException ? e.message : null,
+      type: ToastType.error,
+    );
+  }
 
   void _notify(String label, AppLocalizations l10n) {
     ToastService.show(
@@ -39,65 +139,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final l10n = AppLocalizations.of(context);
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.kSurface,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      // Full width on phones; centred and capped on tablets / web.
+      constraints: const BoxConstraints(maxWidth: 560),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      clipBehavior: Clip.antiAlias,
       builder: (ctx) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                child: Row(
-                  children: [
-                    Text(
-                      l10n.selectLanguage,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.kTextDark,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (final option in LocaleController.supported.entries)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                  title: Text(
-                    option.key,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.kTextDark,
-                    ),
-                  ),
-                  trailing: option.value == LocaleController.locale.value
-                      ? Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: AppColors.kGold.withOpacity(0.1),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.check,
-                              color: AppColors.kGold, size: 20),
-                        )
-                      : null,
-                  onTap: () {
-                    // Persists against the signed-in user's id (not just this
-                    // device), so it's restored on their next login here.
-                    LocaleController.setForUser(
-                      SessionService.instance.currentUser?.userId ?? '',
-                      option.value,
-                    );
-                    Navigator.of(ctx).pop();
-                  },
-                ),
-              const SizedBox(height: 16),
-            ],
-          ),
+        return _LanguageSheet(
+          title: l10n.selectLanguage,
+          current: LocaleController.locale.value,
+          onSelected: (locale) async {
+            if (locale != LocaleController.locale.value) {
+              LocaleController.setForUser(
+                SessionService.instance.currentUser?.userId ?? '',
+                locale,
+              );
+            }
+            // Let the selection animation play before the sheet closes.
+            await Future.delayed(const Duration(milliseconds: 220));
+            if (ctx.mounted) Navigator.of(ctx).pop();
+          },
         );
       },
     );
@@ -108,42 +174,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.kSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: Theme.of(ctx).colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: ctx.hairline),
+        ),
         title: Text(
           l10n.logout,
-          style: const TextStyle(
-            color: AppColors.kTextDark,
-            fontWeight: FontWeight.bold,
+          style: TextStyle(
+            color: ctx.textStrong,
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
           ),
         ),
         content: Text(
           l10n.confirmLogoutQuestion,
-          style: const TextStyle(color: AppColors.kTextMuted, height: 1.5),
+          style: TextStyle(color: ctx.textSubtle, height: 1.5, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: Text(
               l10n.cancel,
-              style: const TextStyle(
-                color: AppColors.kTextMuted,
+              style: TextStyle(
+                color: ctx.textSubtle,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.kDanger.withOpacity(0.1),
+          TextButton(
+            style: TextButton.styleFrom(
+              backgroundColor: AppColors.kDanger.withValues(alpha: 0.1),
               foregroundColor: AppColors.kDanger,
-              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l10n.logout,
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(
+              l10n.logout,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
         ],
       ),
@@ -165,30 +237,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final l10n = AppLocalizations.of(context);
 
     final notifications = _Section(
-      icon: Icons.notifications_active_outlined,
       title: l10n.notifications,
       children: [
         _SwitchTile(
-          icon: Icons.payments_rounded,
+          icon: Icons.payments_outlined,
           label: l10n.paymentReminders,
           value: _paymentReminders,
-          onChanged: (v) => setState(() => _paymentReminders = v),
+          onChanged: _savingPaymentReminders ? null : _togglePaymentReminders,
         ),
         _SwitchTile(
-          icon: Icons.groups_rounded,
+          icon: Icons.groups_outlined,
           label: l10n.groupUpdates,
           value: _groupUpdates,
-          onChanged: (v) => setState(() => _groupUpdates = v),
+          onChanged: _savingGroupUpdates ? null : _toggleGroupUpdates,
         ),
       ],
     );
 
     final preferences = _Section(
-      icon: Icons.tune_rounded,
       title: l10n.preferences,
       children: [
         _SettingsTile(
-          icon: Icons.language_rounded,
+          icon: Icons.language_outlined,
           label: l10n.language,
           trailingText: LocaleController.labelFor(
             LocaleController.locale.value,
@@ -196,7 +266,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: _openLanguagePicker,
         ),
         _SwitchTile(
-          icon: Icons.dark_mode_rounded,
+          icon: Icons.dark_mode_outlined,
           label: l10n.darkMode,
           value: _darkMode,
           onChanged: (v) {
@@ -208,11 +278,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
 
     final help = _Section(
-      icon: Icons.support_rounded,
       title: l10n.help,
       children: [
         _SettingsTile(
-          icon: Icons.support_agent_rounded,
+          icon: Icons.support_agent_outlined,
           label: l10n.contactSupport,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const ContactSupportScreen()),
@@ -234,24 +303,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: LayoutBuilder(builder: (context, constraints) {
         final width = constraints.maxWidth;
         final gutter = width < 600 ? 16.0 : 24.0;
-        // Wide tablets: sections side by side instead of one long column.
         final twoColumns = width >= 900;
 
         return ListView(
-          padding: EdgeInsets.fromLTRB(gutter, 20, gutter, 32),
+          padding: EdgeInsets.fromLTRB(gutter, 20, gutter, 36),
           physics: const BouncingScrollPhysics(),
           children: [
             Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
+                constraints: const BoxConstraints(maxWidth: 920),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // 1. Gold profile card
+                    Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: AppHeading(
+                        eyebrow: l10n.phSettingsEyebrow,
+                        title: l10n.phSettingsTitle,
+                        subtitle: l10n.phSettingsSubtitle,
+                        bottomSpacing: 20,
+                      ),
+                    ),
                     _buildProfileCard(context, l10n),
-                    const SizedBox(height: 24),
-
-                    // 2–4. Notifications, preferences, help
+                    const SizedBox(height: 28),
                     if (twoColumns)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -261,33 +335,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 notifications,
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 24),
                                 help,
                               ],
                             ),
                           ),
-                          const SizedBox(width: 20),
+                          const SizedBox(width: 24),
                           Expanded(child: preferences),
                         ],
                       )
                     else ...[
                       notifications,
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 24),
                       preferences,
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 24),
                       help,
                     ],
-
-                    const SizedBox(height: 28),
-
-                    // 5. Logout
+                    const SizedBox(height: 32),
                     Align(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
-                        child: _buildLogoutButton(l10n),
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: _buildLogoutButton(context, l10n),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
+                    FutureBuilder<PackageInfo>(
+                      future: _packageInfo,
+                      builder: (context, snap) {
+                        final info = snap.data;
+                        if (info == null) return const SizedBox.shrink();
+                        return Text(
+                          'Version ${info.version} (${info.buildNumber})',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: context.textSubtle,
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -298,39 +384,145 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildLogoutButton(AppLocalizations l10n) {
+  /// Minimal glass profile card with a subtle gold avatar ring.
+  Widget _buildProfileCard(BuildContext context, AppLocalizations l10n) {
+    final user = SessionService.instance.currentUser;
+    final name = user?.name.trim() ?? '';
+
+    return Container(
+      decoration: AppGlass.decoration(context, radius: 20),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => Navigator.of(context).pushNamed(AppRoutes.profile),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2.5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: context.accent.withValues(alpha: 0.75),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: UserAvatar(
+                    user: user,
+                    radius: 28,
+                    backgroundColor: context.isDarkMode
+                        ? AppColors.ink800
+                        : AppColors.ink100,
+                    textStyle: TextStyle(
+                      color: context.textStrong,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name.isNotEmpty ? name : l10n.profile,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: context.textStrong,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      if (user != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          user.role.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: context.textSubtle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: context.isDarkMode
+                        ? Colors.white.withValues(alpha: 0.05)
+                        : AppColors.ink50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: context.hairline),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        l10n.editProfile,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: context.textStrong,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: context.textSubtle,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLogoutButton(BuildContext context, AppLocalizations l10n) {
     return Material(
-      color: AppColors.kSurface,
-      borderRadius: BorderRadius.circular(16),
+      color: Colors.transparent,
       child: InkWell(
         onTap: _confirmLogout,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
+        hoverColor: AppColors.kDanger.withValues(alpha: 0.06),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            color: AppColors.kDanger.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: AppColors.kDanger.withValues(alpha: 0.35),
+              color: AppColors.kDanger.withValues(alpha: 0.25),
             ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.kDanger.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.logout_rounded,
-                    size: 18, color: AppColors.kDanger),
+              const Icon(
+                Icons.logout_rounded,
+                size: 18,
+                color: AppColors.kDanger,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Text(
                 l10n.logout,
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
                   color: AppColors.kDanger,
                 ),
               ),
@@ -340,153 +532,211 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+}
 
-  /// Gold profile card at the top: avatar, name, role and an Edit Profile
-  /// pill. Tapping anywhere opens the profile screen.
-  Widget _buildProfileCard(BuildContext context, AppLocalizations l10n) {
-    final user = SessionService.instance.currentUser;
-    final name = user?.name.trim() ?? '';
+/// Native-script glyph and English name shown on each language card.
+const Map<String, (String glyph, String englishName)> _languageMeta = {
+  'en': ('A', 'English'),
+  'hi': ('अ', 'Hindi'),
+  'ta': ('த', 'Tamil'),
+};
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: _kGoldGradient,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.kGold.withValues(alpha: 0.28),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+/// Minimal bottom sheet for picking the app language. Spans the full width
+/// on phones; on tablets / web the sheet itself is capped by the
+/// `constraints` passed to `showModalBottomSheet` and centred.
+class _LanguageSheet extends StatefulWidget {
+  final String title;
+  final Locale current;
+  final ValueChanged<Locale> onSelected;
+
+  const _LanguageSheet({
+    required this.title,
+    required this.current,
+    required this.onSelected,
+  });
+
+  @override
+  State<_LanguageSheet> createState() => _LanguageSheetState();
+}
+
+class _LanguageSheetState extends State<_LanguageSheet> {
+  late Locale _selected = widget.current;
+
+  void _pick(Locale locale) {
+    setState(() => _selected = locale);
+    widget.onSelected(locale);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final isWide = media.size.width >= 600;
+    final hPad = isWide ? 24.0 : 20.0;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: media.viewPadding.bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 10),
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: context.hairline,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(hPad, 14, hPad - 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: context.textStrong,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  icon: Icon(Icons.close_rounded,
+                      color: context.textSubtle, size: 22),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 20),
+              children: [
+                for (final option in LocaleController.supported.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _LanguageCard(
+                      nativeName: option.key,
+                      locale: option.value,
+                      selected: option.value == _selected,
+                      onTap: () => _pick(option.value),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Navigator.of(context).pushNamed(AppRoutes.profile),
-          child: Stack(
+    );
+  }
+}
+
+class _LanguageCard extends StatelessWidget {
+  final String nativeName;
+  final Locale locale;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _LanguageCard({
+    required this.nativeName,
+    required this.locale,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = _languageMeta[locale.languageCode];
+    final glyph = meta?.$1 ?? nativeName.characters.first;
+    final englishName = meta?.$2;
+    final accent = context.accent;
+    const duration = Duration(milliseconds: 200);
+    final radius = BorderRadius.circular(14);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? accent.withValues(alpha: 0.06)
+                : Colors.transparent,
+            borderRadius: radius,
+            border: Border.all(
+              color: selected
+                  ? accent.withValues(alpha: 0.45)
+                  : context.hairline,
+            ),
+          ),
+          child: Row(
             children: [
-              // Soft decorative rings in the corner.
-              Positioned(
-                right: -30,
-                top: -40,
-                child: Container(
-                  width: 140,
-                  height: 140,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.07),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: context.subtleFill,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  glyph,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? accent : context.textSubtle,
                   ),
                 ),
               ),
-              Positioned(
-                right: 40,
-                bottom: -50,
-                child: Container(
-                  width: 110,
-                  height: 110,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.05),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Row(
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.gold200, width: 2),
+                    Text(
+                      nativeName,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        color: context.textStrong,
                       ),
-                      // Same avatar the app shell shows — real photo when the
-                      // user has one, initials fallback otherwise.
-                      child: UserAvatar(
-                        user: user,
-                        radius: 30,
-                        backgroundColor: AppColors.gold800,
-                        textStyle: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 20,
+                    ),
+                    if (englishName != null && englishName != nativeName) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        englishName,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: context.textSubtle,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name.isNotEmpty ? name : l10n.profile,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.kTextOnDark,
-                            ),
-                          ),
-                          if (user != null) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              user.role.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.kTextOnDarkMuted,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: AppColors.gold100,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppColors.gold300),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.edit_outlined,
-                                    size: 13, color: AppColors.gold800),
-                                const SizedBox(width: 5),
-                                Text(
-                                  l10n.editProfile,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.gold800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppColors.kTextOnDark,
-                      ),
-                    ),
+                    ],
                   ],
+                ),
+              ),
+              AnimatedSwitcher(
+                duration: duration,
+                transitionBuilder: (child, anim) =>
+                    FadeTransition(opacity: anim, child: child),
+                child: Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  key: ValueKey(selected),
+                  size: 22,
+                  color: selected ? accent : context.hairline,
                 ),
               ),
             ],
@@ -497,104 +747,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-/// Same gold strip as the loan cards and table headers.
-const List<Color> _kGoldGradient = [Color(0xFFA9791F), Color(0xFFC48E28)];
-
-/// Gold-tinted rounded badge holding a tile's icon.
-Widget _goldIconBadge(IconData icon) => Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: AppColors.gold50,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.gold200),
-      ),
-      child: Icon(icon, size: 20, color: AppColors.kGoldDark),
-    );
-
-/// A grouped settings card with a gold gradient title strip.
+/// Minimal settings section: subtle uppercase label above a clean glass card.
 class _Section extends StatelessWidget {
-  final IconData icon;
   final String title;
   final List<Widget> children;
 
   const _Section({
-    required this.icon,
     required this.title,
     required this.children,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink900.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: _kGoldGradient,
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
+          child: Text(
+            title.toUpperCase(),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: context.textSubtle,
+              letterSpacing: 1.2,
             ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppColors.kGold.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: AppColors.kGoldLight.withValues(alpha: 0.5)),
+          ),
+        ),
+        Container(
+          decoration: AppGlass.decoration(context, radius: 16),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (int i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 52, right: 16),
+                    child: Divider(height: 1, color: context.hairline),
                   ),
-                  child: Icon(icon, size: 16, color: AppColors.gold200),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    title.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.kTextOnDark,
-                      letterSpacing: 1.1,
-                    ),
-                  ),
-                ),
+                children[i],
               ],
-            ),
+            ],
           ),
-          for (int i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              const Padding(
-                padding: EdgeInsets.only(left: 64, right: 16),
-                child: Divider(height: 1, color: AppColors.kBorder),
-              ),
-            children[i],
-          ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// A tappable settings row with a gold icon badge.
+/// Clean navigation row with neutral icon and optional pill value.
 class _SettingsTile extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -614,20 +816,19 @@ class _SettingsTile extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        hoverColor: AppColors.gold50,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
           child: Row(
             children: [
-              _goldIconBadge(icon),
-              const SizedBox(width: 14),
+              Icon(icon, size: 20, color: context.textSubtle),
+              const SizedBox(width: 16),
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.kTextDark,
+                    fontWeight: FontWeight.w500,
+                    color: context.textStrong,
                   ),
                 ),
               ),
@@ -636,25 +837,26 @@ class _SettingsTile extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: AppColors.gold100,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.gold300),
+                    color: context.isDarkMode
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : AppColors.ink100,
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     trailingText!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.gold800,
+                      fontWeight: FontWeight.w600,
+                      color: context.textSubtle,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
               ],
-              const Icon(
+              Icon(
                 Icons.chevron_right_rounded,
                 size: 20,
-                color: AppColors.kGoldDark,
+                color: context.textSubtle,
               ),
             ],
           ),
@@ -664,12 +866,12 @@ class _SettingsTile extends StatelessWidget {
   }
 }
 
-/// A settings row with a gold icon badge and a gold switch.
+/// Clean toggle row with gold accent reserved strictly for the active switch.
 class _SwitchTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   const _SwitchTile({
     required this.icon,
@@ -684,28 +886,22 @@ class _SwitchTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
       child: Row(
         children: [
-          _goldIconBadge(icon),
-          const SizedBox(width: 14),
+          Icon(icon, size: 20, color: context.textSubtle),
+          const SizedBox(width: 16),
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: AppColors.kTextDark,
+                fontWeight: FontWeight.w500,
+                color: context.textStrong,
               ),
             ),
           ),
-          Switch(
+          Switch.adaptive(
             value: value,
+            activeTrackColor: context.accent,
             activeThumbColor: Colors.white,
-            activeTrackColor: AppColors.kGold,
-            inactiveThumbColor: AppColors.kTextMuted,
-            inactiveTrackColor: AppColors.kBorder,
-            trackOutlineColor: WidgetStateProperty.resolveWith((states) =>
-                states.contains(WidgetState.selected)
-                    ? AppColors.kGold
-                    : AppColors.kBorder),
             onChanged: onChanged,
           ),
         ],

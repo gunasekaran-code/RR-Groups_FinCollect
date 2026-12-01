@@ -7,6 +7,7 @@ import '../../utils/location_launcher.dart';
 import '../../widgets/collect_payment_sheet.dart';
 import '../../widgets/app_shell.dart';
 import '../../routes/app_routes.dart';
+import '../../theme/glass.dart';
 
 const Color _kGold = Color(0xFFA9791F);
 
@@ -171,11 +172,7 @@ Future<void> _collectLoan(AgentCustomerGroup group, double amount,
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(20, 16, 20, 8),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -304,11 +301,7 @@ class _LoanRow extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

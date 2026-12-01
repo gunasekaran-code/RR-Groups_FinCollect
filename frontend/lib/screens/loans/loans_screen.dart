@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
-import '../../widgets/page_header.dart';
 import '../../widgets/status_badge.dart';
 import '../../theme/confirm_dialog.dart';
 import '../../theme/glass_toast.dart';
@@ -17,6 +16,11 @@ import '../../services/loan_service.dart';
 import '../../services/api_client.dart';
 import '../../services/session_service.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_date&time.dart';
+import '../../widgets/app_dropdown.dart';
+import '../../widgets/app_heading.dart';
 
 // ==========================================
 // REPAYMENT SCHEDULE — shared helpers/widget
@@ -722,68 +726,83 @@ class _LoansScreenState extends State<LoansScreen> {
       }).toList()
         ..sort(_compareByHpNoDesc);
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return AppShell(
-      currentRoute: '/loans',
-      title: l10n.loansTitle,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isNarrow = constraints.maxWidth < 700;
+@override
+Widget build(BuildContext context) {
+  final l10n = AppLocalizations.of(context);
+  return AppShell(
+    currentRoute: '/loans',
+    title: l10n.loansTitle,
+    body: LayoutBuilder(
+      builder: (context, constraints) {
+        final isNarrow = constraints.maxWidth < 700;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PageHeader(
-                title: l10n.loansTitle,
-                subtitle: l10n.loansSubtitle,
-                actions: [
-                  if (!_isCustomer && !_isAgent)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        width: 150,
-                        child: ElevatedButton.icon(
-                          onPressed: _showCreateLoanDialog,
-                          icon: const Icon(Icons.add),
-                          label: Text(l10n.loansCreateButton),
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.all(16),
+        return CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: AppHeading(
+                      eyebrow: l10n.phLoansEyebrow,
+                      title: l10n.phLoansTitle,
+                      subtitle: l10n.loansSubtitle,
+                      bottomSpacing: 16,
+                      actions: [
+                        if (!_isCustomer && !_isAgent)
+                          SizedBox(
+                            width: 150,
+                            child: ElevatedButton.icon(
+                              onPressed: _showCreateLoanDialog,
+                              icon: const Icon(Icons.add),
+                              label: Text(l10n.loansCreateButton),
+                              style: ElevatedButton.styleFrom(
+                                padding: const EdgeInsets.all(16),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                      ],
                     ),
+                  ),
+                  _buildSearchAndFilters(isNarrow, l10n),
+                  const SizedBox(height: 8),
                 ],
               ),
-              _buildSearchAndFilters(isNarrow, l10n),
-              const SizedBox(height: 8),
-              Expanded(child: _buildBody(isNarrow, l10n)),
-              const SizedBox(height: 16),
-            ],
-          );
-        },
-      ),
-    );
-  }
+            ),
+            _buildBodySliver(constraints.maxWidth, l10n),
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          ],
+        );
+      },
+    ),
+  );
+}
 
-  Widget _buildBody(bool isNarrow, AppLocalizations l10n) {
+
+  Widget _buildBodySliver(double maxWidth, AppLocalizations l10n) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(child: AppLoader()),
+      );
     }
     if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error!, style: const TextStyle(color: AppColors.kDanger)),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: _loadAll, child: Text(l10n.retry)),
-          ],
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_error!, style: const TextStyle(color: AppColors.kDanger)),
+              const SizedBox(height: 12),
+              OutlinedButton(onPressed: _loadAll, child: Text(l10n.retry)),
+            ],
+          ),
         ),
       );
     }
-    return _buildLoansTable(isNarrow, l10n);
+    return _buildLoansSliver(maxWidth, l10n);
   }
 
   Widget _buildSearchAndFilters(bool isNarrow, AppLocalizations l10n) {
@@ -831,18 +850,7 @@ class _LoansScreenState extends State<LoansScreen> {
       return Container(
         margin: const EdgeInsets.symmetric(horizontal: 16),
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.ink900.withValues(alpha: 0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -866,72 +874,74 @@ class _LoansScreenState extends State<LoansScreen> {
     );
   }
 
-  Widget _buildLoansTable(bool isNarrow, AppLocalizations l10n) {
+Widget _buildLoansSliver(double maxWidth, AppLocalizations l10n) {
     final loans = _filteredLoans;
 
     if (loans.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: const BoxDecoration(
-                color: AppColors.gold50,
-                shape: BoxShape.circle,
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  color: AppColors.gold50,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.receipt_long_outlined,
+                    size: 30, color: AppColors.kGold),
               ),
-              child: const Icon(Icons.receipt_long_outlined,
-                  size: 30, color: AppColors.kGold),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              l10n.loansNoLoansFound,
-              style: const TextStyle(
-                  color: AppColors.kTextMuted, fontWeight: FontWeight.w600),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                l10n.loansNoLoansFound,
+                style: const TextStyle(
+                    color: AppColors.kTextMuted, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     // Phone: single card column. Tablet: two card columns. Wide: full table.
-    return LayoutBuilder(builder: (context, constraints) {
-      final width = constraints.maxWidth;
-      if (width < 600) return _buildLoanCardList(loans, l10n, columns: 1);
-      if (width < 1000) return _buildLoanCardList(loans, l10n, columns: 2);
-      return _buildLoanDataTable(loans, l10n);
-    });
+    if (maxWidth < 600) return _buildLoanCardSliverList(loans, l10n, columns: 1);
+    if (maxWidth < 1000) return _buildLoanCardSliverList(loans, l10n, columns: 2);
+    return SliverToBoxAdapter(child: _buildLoanDataTable(loans, l10n));
   }
 
-  Widget _buildLoanCardList(List<LoanRecord> loans, AppLocalizations l10n,
+  Widget _buildLoanCardSliverList(List<LoanRecord> loans, AppLocalizations l10n,
       {required int columns}) {
     final gutter = columns == 1 ? 16.0 : 24.0;
     final rowCount = (loans.length / columns).ceil();
 
-    return ListView.separated(
+    return SliverPadding(
       padding: EdgeInsets.fromLTRB(gutter, 8, gutter, 16),
-      itemCount: rowCount,
-      separatorBuilder: (_, __) => const SizedBox(height: 14),
-      itemBuilder: (context, row) {
-        if (columns == 1) return _buildLoanCard(loans[row], l10n);
-        final start = row * columns;
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < columns; i++) ...[
-                if (i > 0) const SizedBox(width: 14),
-                Expanded(
-                  child: start + i < loans.length
-                      ? _buildLoanCard(loans[start + i], l10n)
-                      : const SizedBox.shrink(),
-                ),
+      sliver: SliverList.separated(
+        itemCount: rowCount,
+        separatorBuilder: (_, __) => const SizedBox(height: 14),
+        itemBuilder: (context, row) {
+          if (columns == 1) return _buildLoanCard(loans[row], l10n);
+          final start = row * columns;
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < columns; i++) ...[
+                  if (i > 0) const SizedBox(width: 14),
+                  Expanded(
+                    child: start + i < loans.length
+                        ? _buildLoanCard(loans[start + i], l10n)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
               ],
-            ],
-          ),
-        );
-      },
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -976,18 +986,7 @@ class _LoansScreenState extends State<LoansScreen> {
         );
 
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink900.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1177,21 +1176,10 @@ class _LoansScreenState extends State<LoansScreen> {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink900.withValues(alpha: 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        child: Scrollbar(
+child: Scrollbar(
           thumbVisibility: true,
           trackVisibility: true,
           notificationPredicate: (notification) => notification.depth == 0,
@@ -1200,29 +1188,27 @@ class _LoansScreenState extends State<LoansScreen> {
             physics: const ClampingScrollPhysics(),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 1080),
-              child: SingleChildScrollView(
-                child: Stack(
-                  children: [
-                    // DataTable can't take a gradient, so paint the header
-                    // strip (same gold as the loan cards) behind the table.
-                    const Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: _loanTableHeadingHeight,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [Color(0xFFA9791F), Color(0xFFC48E28)],
-                          ),
+              child: Stack(
+                children: [
+                  // DataTable can't take a gradient, so paint the header
+                  // strip (same gold as the loan cards) behind the table.
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: _loanTableHeadingHeight,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [Color(0xFFA9791F), Color(0xFFC48E28)],
                         ),
                       ),
                     ),
-                    table,
-                  ],
-                ),
+                  ),
+                  table,
+                ],
               ),
             ),
           ),
@@ -2066,7 +2052,7 @@ class _LoanScheduleViewState extends State<LoanScheduleView> {
         if (snap.connectionState != ConnectionState.done) {
           return const Padding(
             padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: AppLoader()),
           );
         }
         if (snap.hasError) {
@@ -2470,8 +2456,18 @@ class _LoanFormDialogState extends State<LoanFormDialog> {
       'loan_type': _loanTypeForBackend,
       'start_date':
           toIsoDate(_startDateController.text) ?? _startDateController.text,
-      'outstanding_balance': widget.loan?.outstandingBalance ?? _principal,
+      'outstanding_balance': widget.loan?.outstandingBalance ??
+          (_collectionType == 'Monthly Interest'
+              ? _calcMonthlyInterestTotalRepayment()
+              : _principal),
       'emi': _currentInstallment(),
+      // The Account Book books `total_repayment − total_interest` as the cash
+      // handed over, so these two put ₹56,400 (not ₹60,000) out of the safe.
+      // Only on create: a loan made before this rule keeps its own totals.
+      if (!widget.isEdit && _collectionType == 'Monthly Interest') ...{
+        'total_interest': _calcMonthlyInterestTotalInterest(),
+        'total_repayment': _calcMonthlyInterestTotalRepayment(),
+      },
       'processing_fee': double.tryParse(_feeController.text) ?? 0,
       'penalty_enabled': _penaltyEnabled,
       'penalty_rate_per_day': penaltyRate,
@@ -2500,7 +2496,8 @@ class _LoanFormDialogState extends State<LoanFormDialog> {
   double _currentTotalRepaymentAmount() {
     switch (_collectionType) {
       case 'Monthly Interest':
-        return _calcMonthlyInterestDue() * _duration;
+        // First month deducted upfront; the last row is the principal.
+        return _calcMonthlyInterestTotalRepayment();
       case 'Weekly':
         return _principal; // Interest deducted upfront.
       case 'Daily':
@@ -2521,6 +2518,20 @@ class _LoanFormDialogState extends State<LoanFormDialog> {
       _duration > 0 ? _calcMonthlyEmiTotalRepayment() / _duration : 0;
 
   double _calcMonthlyInterestDue() => _principal * (_interestRate / 100);
+
+  // Monthly interest (மாத வட்டி): the first month's interest is held back
+  // at disbursement and the borrower repays the full principal. ₹60,000 at
+  // 6% for 1 month hands over ₹56,400 and collects ₹60,000 back. Each later
+  // month's interest is collected in advance, so the schedule is (n − 1)
+  // interest rows followed by one principal row.
+  double _calcMonthlyInterestDisbursed() =>
+      (_principal - _calcMonthlyInterestDue()).clamp(0, double.infinity);
+
+  double _calcMonthlyInterestTotalInterest() =>
+      _calcMonthlyInterestDue() * (_duration > 0 ? _duration : 1);
+
+  double _calcMonthlyInterestTotalRepayment() =>
+      _principal + _calcMonthlyInterestDue() * (_duration > 1 ? _duration - 1 : 0);
 
   double _calcWeeklyInstallment() => _principal > 0 ? _principal / 10 : 0;
 
@@ -3020,10 +3031,8 @@ class _LoanFormDialogState extends State<LoanFormDialog> {
                 fontWeight: FontWeight.bold,
                 color: AppColors.kTextMuted)),
         const SizedBox(height: 8),
-        DropdownButtonFormField<int>(
-          initialValue: _dailyDays,
-          isExpanded: true,
-          decoration: const InputDecoration(isDense: true),
+        AppDropdown<int>(
+          value: _dailyDays,
           items: [
             DropdownMenuItem(
               value: 60,
@@ -3236,17 +3245,27 @@ class _LoanFormDialogState extends State<LoanFormDialog> {
                         fmtRate(_interestRate),
                         LoanRecord.formatRupees(_principal))),
                 _buildSummaryCard(
-                    l10n.loansSummaryPrincipalRepayment,
-                    l10n.loansSummaryFlexibleInstallments,
-                    const Color(0xFFF0FDF4),
-                    AppColors.kSuccess,
-                    subtitle: l10n.loansSummaryRepayAnytime),
-                _buildSummaryCard(
-                    l10n.loansSummaryPrincipalDisbursed,
-                    LoanRecord.formatRupees(_principal),
+                    l10n.loansSummaryInterestDeducted,
+                    LoanRecord.formatRupees(due),
                     const Color(0xFFFFFBEB),
                     AppColors.kWarning,
-                    subtitle: l10n.loansSummaryTenureMonths(_duration)),
+                    subtitle: l10n.loansSummaryFirstMonthDeducted),
+                _buildSummaryCard(
+                    l10n.loansSummaryAmountDisbursed,
+                    LoanRecord.formatRupees(_calcMonthlyInterestDisbursed()),
+                    const Color(0xFFFFFBEB),
+                    AppColors.kWarning,
+                    subtitle: l10n.loansSummaryPrincipalMinusInterest),
+                _buildSummaryCard(
+                    l10n.loansSummaryTotalRepayment,
+                    LoanRecord.formatRupees(
+                        _calcMonthlyInterestTotalRepayment()),
+                    const Color(0xFFF0FDF4),
+                    AppColors.kSuccess,
+                    subtitle: _duration > 1
+                        ? l10n.loansSummaryPrincipalPlusMonthsInterest(
+                            LoanRecord.formatRupees(_principal), _duration - 1)
+                        : l10n.loansSummaryPrincipalInParts),
               ];
               break;
             }
@@ -3415,12 +3434,12 @@ class _LoanFormDialogState extends State<LoanFormDialog> {
   }
 
   Future<void> _selectStartDate() async {
-    final selected = await showDatePicker(
+    final selected = await AppDateTimePicker.show(
       context: context,
-      initialDate:
-          tryParseFlexibleDate(_startDateController.text) ?? DateTime.now(),
+      initial: tryParseFlexibleDate(_startDateController.text) ?? DateTime.now(),
       firstDate: DateTime(1900),
       lastDate: DateTime(2100),
+      mode: AppDateTimeMode.date,
     );
     if (selected == null || !mounted) return;
 

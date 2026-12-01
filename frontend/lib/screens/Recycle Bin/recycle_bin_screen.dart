@@ -3,10 +3,13 @@ import '../../theme/glass_toast.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
 import '../../theme/confirm_dialog.dart';
 import '../../models/recycle_bin.dart';
 import '../../services/recycle_bin_api_service.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
 
 String formatShortDate(DateTime d) {
   const months = [
@@ -193,7 +196,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
           return RefreshIndicator(
             onRefresh: _loadData,
             child: _isLoading && _items.isEmpty
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: AppLoader())
                 : _loadError != null && _items.isEmpty
                     ? Center(
                         child: Column(
@@ -208,33 +211,26 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                     : ListView(
                         padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
                         children: [
-                          Text(
-                            l10n.recycleBinTitle,
-                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.kTextDark),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            l10n.recycleBinSubtitle,
-                            style: const TextStyle(color: AppColors.kTextMuted, fontSize: 14),
-                          ),
-                          const SizedBox(height: 16),
-
-                          // Empty Recycle Bin Button
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: ElevatedButton.icon(
-                              onPressed: _items.where((i) => !i.isRestored).isEmpty ? null : _emptyRecycleBin,
-                              icon: const Icon(Icons.delete_outline, size: 18),
-                              label: Text(l10n.recycleBinEmptyButton),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.kDanger,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          AppHeading(
+                            eyebrow: l10n.phRecycleBinEyebrow,
+                            title: l10n.phRecycleBinTitle,
+                            subtitle: l10n.recycleBinSubtitle,
+                            bottomSpacing: 0,
+                            actions: [
+                              ElevatedButton.icon(
+                                onPressed: _items.where((i) => !i.isRestored).isEmpty ? null : _emptyRecycleBin,
+                                icon: const Icon(Icons.delete_outline, size: 18),
+                                label: Text(l10n.recycleBinEmptyButton),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.kDanger,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
-                          
+
                           const SizedBox(height: 16),
 
                           // Inline Success Message
@@ -255,11 +251,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                           // Filters & Search Card
                           Container(
                             padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: AppColors.kBorder),
-                            ),
+                            decoration: AppGlass.decoration(context, radius: 16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -356,11 +348,7 @@ class _RecycleBinCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

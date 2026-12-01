@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../theme/glass.dart';
 
 class SearchAndFilterBar extends StatelessWidget {
   final String hintText;
@@ -33,11 +34,7 @@ class SearchAndFilterBar extends StatelessWidget {
           child: Container(
             width: 48,
             height: 48,
-            decoration: BoxDecoration(
-              color: AppColors.kSurface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.kBorder),
-            ),
+            decoration: AppGlass.decoration(context, radius: 12),
             child: const Icon(Icons.tune, size: 20, color: AppColors.kTextDark),
           ),
         ),

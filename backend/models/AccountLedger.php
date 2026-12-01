@@ -412,138 +412,7 @@ class AccountLedger extends Model
     public static function getUnifiedTransactions(int $limit = 500, int $offset = 0, ?string $filterType = null): array
     {
         $pdo = Database::pdo();
-        $queries = [];
-
-        // 1. Account Ledger Entries.
-        //    A chit contribution lives here too, so the module has to come from
-        //    the category — hardcoding 'ledger' filed every chit receipt under
-        //    Custom/Expenses and left the Chit Groups filter empty.
-        $queries[] = "
-            SELECT 
-                id,
-                entry_date as txn_date,
-                entry_date,
-                title,
-                CASE
-                    WHEN LOWER(category) LIKE '%chit%' THEN 'chit'
-                    WHEN LOWER(category) LIKE '%fund%' THEN 'fund'
-                    WHEN LOWER(category) LIKE '%loan%' THEN 'loan'
-                    ELSE 'ledger'
-                END as module,
-                category,
-                entry_type as txn_type,
-                entry_type,
-                amount,
-                notes,
-                agent_name as collector,
-                1 as is_custom,
-                'account_ledger' as source_table,
-                created_at
-            FROM account_ledger
-            WHERE delflag = 0
-        ";
-
-        // 2. Loan Collections
-        $queries[] = "
-            SELECT 
-                id,
-                DATE(COALESCE(collection_date, created_at)) as txn_date,
-                DATE(COALESCE(collection_date, created_at)) as entry_date,
-                CONCAT('Loan Collection: ', IFNULL(customer_name, 'Customer'), ' (', IFNULL(loan_number, ''), ')') as title,
-                'loan' as module,
-                'Loan Collection' as category,
-                'cash_in' as txn_type,
-                'cash_in' as entry_type,
-                collection_amount as amount,
-                CONCAT('Receipt: ', IFNULL(receipt_number, 'N/A'), ' | Method: ', UPPER(IFNULL(payment_method, 'CASH')), ' | Collector: ', IFNULL(agent_name, 'Direct')) as notes,
-                agent_name as collector,
-                0 as is_custom,
-                'collections' as source_table,
-                created_at
-            FROM collections
-            WHERE delflag = 0
-        ";
-
-        // 3. Fund Payments / Deposits
-        $queries[] = "
-            SELECT 
-                id,
-                DATE(COALESCE(payment_date, created_at)) as txn_date,
-                DATE(COALESCE(payment_date, created_at)) as entry_date,
-                CONCAT('Fund Deposit: ', IFNULL(customer_name, 'Customer'), ' (', IFNULL(fund_number, ''), ' - W', IFNULL(week_no, 1), ')') as title,
-                'fund' as module,
-                'Fund Deposit' as category,
-                'cash_in' as txn_type,
-                'cash_in' as entry_type,
-                amount,
-                CONCAT('Method: ', UPPER(IFNULL(payment_method, 'CASH')), ' | Collector: ', IFNULL(agent_name, 'Direct')) as notes,
-                agent_name as collector,
-                0 as is_custom,
-                'fund_payments' as source_table,
-                created_at
-            FROM fund_payments
-            WHERE delflag = 0
-        ";
-
-        // 4. Loan Disbursements — the money going the other way.
-        //
-        //    The book had three sources and all three were cash coming in:
-        //    collections, fund deposits, and whatever was typed into
-        //    account_ledger by hand. Handing a borrower their principal is the
-        //    single largest movement this business makes and it appeared in no
-        //    transaction at all, so Cash In Hand counted every rupee received
-        //    and none of the rupees lent. On this database that is ₹87,500
-        //    across nine loans against a book reading ₹7,420.
-        //
-        //    Derived from `loans` rather than written into `account_ledger` at
-        //    disbursement, for the same reason collections and fund deposits
-        //    are: there is then only one copy of the fact. Editing a loan's
-        //    amount, soft-deleting it or restoring it moves the book with it,
-        //    and no backfill is needed for loans that already exist.
-        //
-        //    The amount is LOAN_CASH_OUT, the same expression the Cash In Hand
-        //    card uses — what the borrower was actually handed. On a plan that
-        //    deducts the interest at disbursement that is ₹9,000 of a ₹10,000
-        //    loan, and the Create Loan screen says so to the borrower's face
-        //    before it is approved. `start_date` is the day the cash changed
-        //    hands, which is not always the day the row was created.
-        $queries[] = "
-            SELECT
-                id,
-                DATE(COALESCE(start_date, created_at)) as txn_date,
-                DATE(COALESCE(start_date, created_at)) as entry_date,
-                CONCAT('Loan Disbursement: ', IFNULL(customer_name, 'Customer'), ' (', IFNULL(loan_number, ''), ')') as title,
-                'loan' as module,
-                'Loan Disbursement' as category,
-                'cash_out' as txn_type,
-                'cash_out' as entry_type,
-                " . self::LOAN_CASH_OUT . " as amount,
-                CONCAT(
-                    'Handed over | Type: ', UPPER(IFNULL(loan_type, 'monthly')),
-                    ' | Principal: ', FORMAT(IFNULL(loan_amount, 0), 2),
-                    CASE WHEN " . self::LOAN_INTEREST_HELD . " > 0
-                         THEN CONCAT(' | Interest kept upfront: ', FORMAT(" . self::LOAN_INTEREST_HELD . ", 2))
-                         ELSE '' END,
-                    ' | Repayable: ', FORMAT(
-                        CASE WHEN COALESCE(total_repayment, 0) > 0
-                             THEN total_repayment
-                             ELSE (" . self::DERIVED_REPAYMENT . ")
-                        END, 2),
-                    ' | Agent: ', IFNULL(agent_name, 'Direct')
-                ) as notes,
-                agent_name as collector,
-                0 as is_custom,
-                'loans' as source_table,
-                created_at
-            FROM loans
-            WHERE delflag = 0
-              AND status <> 'pending'
-              AND (" . self::LOAN_CASH_OUT . ") > 0
-        ";
-
-        // Combine
-        $unionSql = implode(" UNION ALL ", $queries);
-        $sql = "SELECT * FROM ($unionSql) as combined_stream ";
+        $sql = "SELECT * FROM (" . self::unifiedStreamSql() . ") as combined_stream ";
 
         $params = [];
         if ($filterType === 'cash') {
@@ -556,13 +425,353 @@ class AccountLedger extends Model
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return array_map([self::class, 'normalizeStreamRow'], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
 
-        return array_map(function ($row) {
-            $row['amount'] = (float)$row['amount'];
-            $row['is_custom'] = (bool)($row['is_custom'] ?? 0);
-            return $row;
-        }, $rows);
+    /**
+     * Entry types the app files under "Cash In Hand", including the long
+     * spellings older rows were saved with. Everything else is "Outstanding
+     * Lent" — the same split as `LedgerEntryType.isCashInHand` in the app.
+     */
+    private const CASH_IN_HAND_TYPES = [
+        'cash_in', 'capital', 'capital_injection', 'expense', 'office_expense', 'cash_out',
+    ];
+
+    /** The label the app shows for each entry type, by every spelling it accepts. */
+    private const TYPE_LABELS = [
+        'cash_in'                 => 'Cash In',
+        'capital'                 => 'Capital Injection',
+        'capital_injection'       => 'Capital Injection',
+        'expense'                 => 'Office Expense',
+        'office_expense'          => 'Office Expense',
+        'cash_out'                => 'Cash Out',
+        'lent_out'                => 'Money Lent',
+        'money_lent'              => 'Money Lent',
+        'lent_active'             => 'Active Debt Adjustment',
+        'active_debt_adjustment'  => 'Active Debt Adjustment',
+        'lent_overdue'            => 'Overdue Debt Adjustment',
+        'overdue_debt_adjustment' => 'Overdue Debt Adjustment',
+        'lent_collected'          => 'Debt Recovered',
+        'debt_recovered'          => 'Debt Recovered',
+    ];
+
+    private const STREAM_MODULES = ['loan', 'fund', 'chit', 'ledger'];
+
+    /**
+     * One page of the unified stream, with search and filters applied in the
+     * database so they cover every transaction rather than only the rows the
+     * app has loaded, plus the total number of matching rows for the pager.
+     *
+     * Ordered newest-created first — the order the Account Book has always
+     * displayed — with tie-breakers so the same row never lands on two pages.
+     *
+     * $filters: q (search text), section ('cash' | 'lent'), module
+     * ('loan' | 'fund' | 'chit' | 'ledger').
+     */
+    public static function getUnifiedTransactionsPage(int $limit, int $offset, array $filters = []): array
+    {
+        $pdo = Database::pdo();
+        [$where, $params] = self::streamFilterSql($filters);
+
+        // Count, filter and sort on just the columns that needs — building
+        // every row's title and notes only to throw most of them away was
+        // most of the cost. Text columns join in only when there is search
+        // text; full rows are then read for this page's rows alone.
+        $columns = ['id', 'source_table', 'created_at', 'txn_date', 'txn_type', 'module'];
+        if (trim((string)($filters['q'] ?? '')) !== '') {
+            array_push($columns, 'title', 'category', 'notes');
+        }
+        $from = "FROM (" . self::unifiedStreamSql($columns) . ") AS combined_stream $where";
+
+        $count = $pdo->prepare("SELECT COUNT(*) $from");
+        $count->execute($params);
+        $total = (int)$count->fetchColumn();
+
+        $rows = [];
+        if ($total > $offset) {
+            $stmt = $pdo->prepare(
+                "SELECT source_table, id $from"
+                . " ORDER BY created_at DESC, txn_date DESC, source_table ASC, id DESC"
+                . " LIMIT " . (int)$limit . " OFFSET " . (int)$offset
+            );
+            $stmt->execute($params);
+            $rows = self::streamRowsByKey($stmt->fetchAll(PDO::FETCH_ASSOC));
+        }
+
+        return [
+            'data'   => $rows,
+            'total'  => $total,
+            'limit'  => $limit,
+            'offset' => $offset,
+        ];
+    }
+
+    /**
+     * Full stream rows for a list of [source_table, id] keys, in that order —
+     * one primary-key lookup per source table.
+     */
+    private static function streamRowsByKey(array $keys): array
+    {
+        $pdo = Database::pdo();
+        $sources = self::streamSources();
+
+        $idsByTable = [];
+        foreach ($keys as $key) {
+            $idsByTable[$key['source_table']][] = $key['id'];
+        }
+
+        $found = [];
+        foreach ($idsByTable as $table => $ids) {
+            $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+            $stmt = $pdo->prepare(self::streamSourceSelect($sources[$table], null, " AND id IN ($placeholders)"));
+            $stmt->execute($ids);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $found[$table . ':' . $row['id']] = $row;
+            }
+        }
+
+        $rows = [];
+        foreach ($keys as $key) {
+            $row = $found[$key['source_table'] . ':' . $key['id']] ?? null;
+            if ($row !== null) {
+                $rows[] = self::normalizeStreamRow($row);
+            }
+        }
+        return $rows;
+    }
+
+    /**
+     * WHERE clause + positional params for getUnifiedTransactionsPage(). The
+     * search matches the same things the app's search box always did: title,
+     * category, notes, module and the entry type's label.
+     */
+    private static function streamFilterSql(array $filters): array
+    {
+        $conditions = [];
+        $params = [];
+
+        $cashList = "'" . implode("', '", self::CASH_IN_HAND_TYPES) . "'";
+        $section = $filters['section'] ?? null;
+        if ($section === 'cash') {
+            // A row with no type is read as Cash In by the app.
+            $conditions[] = "(txn_type IS NULL OR txn_type IN ($cashList))";
+        } elseif ($section === 'lent') {
+            $conditions[] = "(txn_type IS NOT NULL AND txn_type NOT IN ($cashList))";
+        }
+
+        $module = $filters['module'] ?? null;
+        if (in_array($module, self::STREAM_MODULES, true)) {
+            $conditions[] = "module = ?";
+            $params[] = $module;
+        }
+
+        $q = mb_strtolower(trim((string)($filters['q'] ?? '')));
+        if ($q !== '') {
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+            $search = [
+                "LOWER(title) LIKE ?",
+                "LOWER(category) LIKE ?",
+                "LOWER(IFNULL(notes, '')) LIKE ?",
+                "LOWER(module) LIKE ?",
+            ];
+            array_push($params, $like, $like, $like, $like);
+
+            // Types whose label contains the search text…
+            $labelHits = array_keys(array_filter(
+                self::TYPE_LABELS,
+                fn($label) => str_contains(mb_strtolower($label), $q)
+            ));
+            if ($labelHits) {
+                $search[] = "txn_type IN (" . implode(', ', array_fill(0, count($labelHits), '?')) . ")";
+                array_push($params, ...$labelHits);
+            }
+            // …and types the app has no label for, which it shows as-is.
+            $known = "'" . implode("', '", array_keys(self::TYPE_LABELS)) . "'";
+            $search[] = "(txn_type NOT IN ($known) AND LOWER(txn_type) LIKE ?)";
+            $params[] = $like;
+
+            $conditions[] = '(' . implode(' OR ', $search) . ')';
+        }
+
+        $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
+        return [$where, $params];
+    }
+
+    private static function normalizeStreamRow(array $row): array
+    {
+        $row['amount'] = (float)$row['amount'];
+        $row['is_custom'] = (bool)($row['is_custom'] ?? 0);
+        return $row;
+    }
+
+    /**
+     * The UNION ALL of every source the Account Book shows, unfiltered and
+     * unsorted. $columns limits each SELECT to those output columns, in that
+     * order; null gives every column.
+     */
+    private static function unifiedStreamSql(?array $columns = null): string
+    {
+        $queries = [];
+        foreach (self::streamSources() as $source) {
+            $queries[] = self::streamSourceSelect($source, $columns);
+        }
+        return implode(" UNION ALL ", $queries);
+    }
+
+    /** The SELECT one source contributes, optionally narrowed by $extraWhere. */
+    private static function streamSourceSelect(array $source, ?array $columns = null, string $extraWhere = ''): string
+    {
+        $select = [];
+        foreach ($columns ?? array_keys($source['columns']) as $name) {
+            $select[] = $source['columns'][$name] . " AS $name";
+        }
+        return "
+            SELECT " . implode(",\n                ", $select) . "
+            FROM {$source['table']}
+            WHERE {$source['where']}{$extraWhere}
+        ";
+    }
+
+    /**
+     * Every source of the unified stream, keyed by the `source_table` it
+     * reports: the table, which of its rows count, and the expression behind
+     * each output column. Every source lists the same columns in the same
+     * order, as UNION ALL requires.
+     */
+    private static function streamSources(): array
+    {
+        return [
+            // 1. Account Ledger Entries.
+            //    A chit contribution lives here too, so the module has to come from
+            //    the category — hardcoding 'ledger' filed every chit receipt under
+            //    Custom/Expenses and left the Chit Groups filter empty.
+            'account_ledger' => [
+                'table'   => 'account_ledger',
+                'where'   => 'delflag = 0',
+                'columns' => [
+                    'id'           => 'id',
+                    'txn_date'     => 'entry_date',
+                    'entry_date'   => 'entry_date',
+                    'title'        => 'title',
+                    'module'       => "CASE
+                    WHEN LOWER(category) LIKE '%chit%' THEN 'chit'
+                    WHEN LOWER(category) LIKE '%fund%' THEN 'fund'
+                    WHEN LOWER(category) LIKE '%loan%' THEN 'loan'
+                    ELSE 'ledger'
+                END",
+                    'category'     => 'category',
+                    'txn_type'     => 'entry_type',
+                    'entry_type'   => 'entry_type',
+                    'amount'       => 'amount',
+                    'notes'        => 'notes',
+                    'collector'    => 'agent_name',
+                    'is_custom'    => '1',
+                    'source_table' => "'account_ledger'",
+                    'created_at'   => 'created_at',
+                ],
+            ],
+
+            // 2. Loan Collections
+            'collections' => [
+                'table'   => 'collections',
+                'where'   => 'delflag = 0',
+                'columns' => [
+                    'id'           => 'id',
+                    'txn_date'     => 'DATE(COALESCE(collection_date, created_at))',
+                    'entry_date'   => 'DATE(COALESCE(collection_date, created_at))',
+                    'title'        => "CONCAT('Loan Collection: ', IFNULL(customer_name, 'Customer'), ' (', IFNULL(loan_number, ''), ')')",
+                    'module'       => "'loan'",
+                    'category'     => "'Loan Collection'",
+                    'txn_type'     => "'cash_in'",
+                    'entry_type'   => "'cash_in'",
+                    'amount'       => 'collection_amount',
+                    'notes'        => "CONCAT('Receipt: ', IFNULL(receipt_number, 'N/A'), ' | Method: ', UPPER(IFNULL(payment_method, 'CASH')), ' | Collector: ', IFNULL(agent_name, 'Direct'))",
+                    'collector'    => 'agent_name',
+                    'is_custom'    => '0',
+                    'source_table' => "'collections'",
+                    'created_at'   => 'created_at',
+                ],
+            ],
+
+            // 3. Fund Payments / Deposits
+            'fund_payments' => [
+                'table'   => 'fund_payments',
+                'where'   => 'delflag = 0',
+                'columns' => [
+                    'id'           => 'id',
+                    'txn_date'     => 'DATE(COALESCE(payment_date, created_at))',
+                    'entry_date'   => 'DATE(COALESCE(payment_date, created_at))',
+                    'title'        => "CONCAT('Fund Deposit: ', IFNULL(customer_name, 'Customer'), ' (', IFNULL(fund_number, ''), ' - W', IFNULL(week_no, 1), ')')",
+                    'module'       => "'fund'",
+                    'category'     => "'Fund Deposit'",
+                    'txn_type'     => "'cash_in'",
+                    'entry_type'   => "'cash_in'",
+                    'amount'       => 'amount',
+                    'notes'        => "CONCAT('Method: ', UPPER(IFNULL(payment_method, 'CASH')), ' | Collector: ', IFNULL(agent_name, 'Direct'))",
+                    'collector'    => 'agent_name',
+                    'is_custom'    => '0',
+                    'source_table' => "'fund_payments'",
+                    'created_at'   => 'created_at',
+                ],
+            ],
+
+            // 4. Loan Disbursements — the money going the other way.
+            //
+            //    The book had three sources and all three were cash coming in:
+            //    collections, fund deposits, and whatever was typed into
+            //    account_ledger by hand. Handing a borrower their principal is the
+            //    single largest movement this business makes and it appeared in no
+            //    transaction at all, so Cash In Hand counted every rupee received
+            //    and none of the rupees lent. On this database that is ₹87,500
+            //    across nine loans against a book reading ₹7,420.
+            //
+            //    Derived from `loans` rather than written into `account_ledger` at
+            //    disbursement, for the same reason collections and fund deposits
+            //    are: there is then only one copy of the fact. Editing a loan's
+            //    amount, soft-deleting it or restoring it moves the book with it,
+            //    and no backfill is needed for loans that already exist.
+            //
+            //    The amount is LOAN_CASH_OUT, the same expression the Cash In Hand
+            //    card uses — what the borrower was actually handed. On a plan that
+            //    deducts the interest at disbursement that is ₹9,000 of a ₹10,000
+            //    loan, and the Create Loan screen says so to the borrower's face
+            //    before it is approved. `start_date` is the day the cash changed
+            //    hands, which is not always the day the row was created.
+            'loans' => [
+                'table'   => 'loans',
+                'where'   => "delflag = 0
+              AND status <> 'pending'
+              AND (" . self::LOAN_CASH_OUT . ") > 0",
+                'columns' => [
+                    'id'           => 'id',
+                    'txn_date'     => 'DATE(COALESCE(start_date, created_at))',
+                    'entry_date'   => 'DATE(COALESCE(start_date, created_at))',
+                    'title'        => "CONCAT('Loan Disbursement: ', IFNULL(customer_name, 'Customer'), ' (', IFNULL(loan_number, ''), ')')",
+                    'module'       => "'loan'",
+                    'category'     => "'Loan Disbursement'",
+                    'txn_type'     => "'cash_out'",
+                    'entry_type'   => "'cash_out'",
+                    'amount'       => self::LOAN_CASH_OUT,
+                    'notes'        => "CONCAT(
+                    'Handed over | Type: ', UPPER(IFNULL(loan_type, 'monthly')),
+                    ' | Principal: ', FORMAT(IFNULL(loan_amount, 0), 2),
+                    CASE WHEN " . self::LOAN_INTEREST_HELD . " > 0
+                         THEN CONCAT(' | Interest kept upfront: ', FORMAT(" . self::LOAN_INTEREST_HELD . ", 2))
+                         ELSE '' END,
+                    ' | Repayable: ', FORMAT(
+                        CASE WHEN COALESCE(total_repayment, 0) > 0
+                             THEN total_repayment
+                             ELSE (" . self::DERIVED_REPAYMENT . ")
+                        END, 2),
+                    ' | Agent: ', IFNULL(agent_name, 'Direct')
+                )",
+                    'collector'    => 'agent_name',
+                    'is_custom'    => '0',
+                    'source_table' => "'loans'",
+                    'created_at'   => 'created_at',
+                ],
+            ],
+        ];
     }
 
     /**

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../theme/glass.dart';
 
 class ListItemCard extends StatelessWidget {
   final String title;
@@ -23,11 +24,7 @@ class ListItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,

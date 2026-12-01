@@ -4,11 +4,15 @@ import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass_toast.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
 import '../../theme/confirm_dialog.dart';
 import '../../models/overdue.dart';
 import '../../services/overdue_api_service.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_date&time.dart';
 
 String formatIndianCurrency(num value, {bool withSymbol = true}) {
   final isNegative = value < 0;
@@ -295,7 +299,7 @@ List<OverdueAccount> get _filtered {
   Widget _buildBody(
       List<OverdueAccount> filtered, bool isWide, AppLocalizations l10n) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: AppLoader());
     }
 
     if (_errorMessage != null && _accounts.isEmpty) {
@@ -328,15 +332,12 @@ List<OverdueAccount> get _filtered {
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.overdueSubtitle,
-                style: const TextStyle(
-                    color: AppColors.kTextMuted, fontSize: 14),
-              ),
-            ),
+        AppHeading(
+          eyebrow: l10n.phOverdueEyebrow,
+          title: l10n.phOverdueTitle,
+          subtitle: l10n.overdueSubtitle,
+          bottomSpacing: 12,
+          actions: [
             if (_isRefreshing)
               const SizedBox(
                 width: 16,
@@ -345,7 +346,6 @@ List<OverdueAccount> get _filtered {
               ),
           ],
         ),
-        const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerRight,
           child: Container(
@@ -415,11 +415,7 @@ List<OverdueAccount> get _filtered {
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(
-            color: AppColors.kSurface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.kBorder),
-          ),
+          decoration: AppGlass.decoration(context, radius: 12),
           child: Container(
   padding: const EdgeInsets.all(4),
   decoration: BoxDecoration(
@@ -535,11 +531,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -612,11 +604,7 @@ class _OverdueCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -892,18 +880,12 @@ class _AssignFollowUpDialogState extends State<_AssignFollowUpDialog> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _followUpDate,
+      initial: _followUpDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme:
-              Theme.of(context).colorScheme.copyWith(primary: AppColors.kGold),
-        ),
-        child: child!,
-      ),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null) setState(() => _followUpDate = picked);
   }

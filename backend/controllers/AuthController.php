@@ -10,6 +10,7 @@ class AuthController extends Controller
             'me'             => $this->me(),
             'update_profile' => $this->updateProfile(),
             'request_otp'    => $this->requestOtp(),
+            'verify_otp'     => $this->verifyOtp(),
             'reset_password' => $this->resetPassword(),
             default          => json_error('Unknown action', 404),
         };
@@ -349,7 +350,9 @@ HTML;
     }
 
     /**
-     * Step 2 of reset: verify email + mobile + the OTP, then set the new password.
+     * Last step of reset: set the new password. Needs proof the OTP was
+     * verified — the `reset_token` from verify_otp, or (for app builds older
+     * than the separate OTP screen) the OTP itself.
      */
     private function resetPassword(): void
     {
@@ -359,13 +362,70 @@ HTML;
         $b = $this->body();
         $user = $this->findResetUser($b);
 
+        $token = trim((string)($b['reset_token'] ?? ''));
         $otp = preg_replace('/\D+/', '', (string)($b['otp'] ?? ''));
         $new = (string)($b['new_password'] ?? '');
-        if ($otp === '') {
-            json_error('Enter the OTP sent to your mobile number', 400);
+        if ($token === '' && $otp === '') {
+            json_error('Please verify the OTP before setting a new password', 400);
         }
         if (strlen($new) < 6) {
             json_error('New password must be at least 6 characters', 400);
+        }
+        if (strlen($new) > 64) {
+            json_error('New password must be at most 64 characters', 400);
+        }
+        // Older app builds don't send confirm_password; only check it when sent.
+        if (array_key_exists('confirm_password', $b)
+            && (string)$b['confirm_password'] !== $new) {
+            json_error('Passwords do not match', 400);
+        }
+
+        if ($token !== '') {
+            if (!self::resetTokenValid($token, $user)) {
+                json_error('Your OTP verification has expired. Please verify the OTP again.', 400);
+            }
+        } else {
+            $hash    = (string)($user['reset_otp_hash'] ?? '');
+            $expires = (string)($user['reset_otp_expires'] ?? '');
+            if ($hash === '' || $expires === '') {
+                json_error('Please request an OTP first', 400);
+            }
+            if (strtotime($expires) < time()) {
+                json_error('That OTP has expired. Please request a new one.', 400);
+            }
+            if (!password_verify($otp, $hash)) {
+                json_error('Incorrect OTP. Please check and try again.', 400);
+            }
+        }
+
+        Profile::updateWhere(
+            [
+                'password_hash'     => password_hash($new, PASSWORD_BCRYPT),
+                'reset_otp_hash'    => null,
+                'reset_otp_expires' => null,
+            ],
+            ' WHERE id = ?',
+            [$user['id']],
+        );
+        json_out(['ok' => true]);
+    }
+
+    /**
+     * Check email + mobile + OTP, so the app only opens its new-password
+     * screen for the right code. Returns a `reset_token` the app sends back
+     * with reset_password as proof of this check.
+     */
+    private function verifyOtp(): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            json_error('Method not allowed', 405);
+        }
+        $b = $this->body();
+        $user = $this->findResetUser($b);
+
+        $otp = preg_replace('/\D+/', '', (string)($b['otp'] ?? ''));
+        if ($otp === '') {
+            json_error('Enter the OTP sent to your email', 400);
         }
 
         $hash    = (string)($user['reset_otp_hash'] ?? '');
@@ -380,16 +440,63 @@ HTML;
             json_error('Incorrect OTP. Please check and try again.', 400);
         }
 
-        Profile::updateWhere(
-            [
-                'password_hash'     => password_hash($new, PASSWORD_BCRYPT),
-                'reset_otp_hash'    => null,
-                'reset_otp_expires' => null,
-            ],
-            ' WHERE id = ?',
-            [$user['id']],
-        );
-        json_out(['ok' => true]);
+        json_out(['ok' => true, 'reset_token' => self::issueResetToken($user)]);
+    }
+
+    /** How long a verified OTP may be used to set a new password. */
+    private const RESET_TOKEN_TTL = 600;
+
+    /**
+     * Proof that this user just verified their OTP, handed to the app by
+     * verify_otp and sent back with reset_password. Stateless — no session or
+     * cookie, which the app does not keep — and deliberately not a JWT: it is
+     * signed with a different key and has two parts, so it can never pass
+     * `Jwt::decode()` and be used as a login token.
+     *
+     * It is tied to the OTP that was verified, so it stops working once that
+     * code is used (the hash is cleared) or replaced by a new one.
+     */
+    private static function issueResetToken(array $user): string
+    {
+        $payload = self::b64url(json_encode([
+            'sub' => (string)$user['id'],
+            'otp' => self::otpFingerprint($user),
+            'exp' => time() + self::RESET_TOKEN_TTL,
+        ]));
+        return $payload . '.' . self::b64url(self::resetSignature($payload));
+    }
+
+    private static function resetTokenValid(string $token, array $user): bool
+    {
+        $parts = explode('.', $token);
+        if (count($parts) !== 2) {
+            return false;
+        }
+        [$payload, $sig] = $parts;
+        if (!hash_equals(self::b64url(self::resetSignature($payload)), $sig)) {
+            return false;
+        }
+        $claims = json_decode((string)base64_decode(strtr($payload, '-_', '+/')), true);
+        return is_array($claims)
+            && (string)($claims['sub'] ?? '') === (string)$user['id']
+            && (int)($claims['exp'] ?? 0) >= time()
+            && !empty($user['reset_otp_hash'])
+            && hash_equals(self::otpFingerprint($user), (string)($claims['otp'] ?? ''));
+    }
+
+    private static function otpFingerprint(array $user): string
+    {
+        return substr(hash('sha256', (string)($user['reset_otp_hash'] ?? '')), 0, 32);
+    }
+
+    private static function resetSignature(string $payload): string
+    {
+        return hash_hmac('sha256', $payload, config('jwt_secret') . '|password-reset', true);
+    }
+
+    private static function b64url(string $data): string
+    {
+        return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
     }
 
     private function me(): void

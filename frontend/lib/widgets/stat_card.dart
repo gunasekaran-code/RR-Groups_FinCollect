@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
+import '../theme/glass.dart';
 
+/// Stat tile: icon on top, the value below it, then the label.
+///
+/// Every card uses the same value size, so "97" and "₹18,54,000" line up
+/// instead of long amounts being shrunk to fit beside the icon. The value
+/// only scales down as a last resort on a card too narrow to hold it.
 class StatCard extends StatelessWidget {
   final String label;
   final String value;
@@ -20,76 +26,59 @@ class StatCard extends StatelessWidget {
     required this.iconBackground,
   });
 
+  static const double _valueSize = 22;
+
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16.0),
-        border: Border.all(
-          color: Colors.grey.shade200,
-          width: 1.0,
-        ),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Top Row: Number/Value (Left) and Icon (Right)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        value,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 26, // Adjusted slightly to fit larger text like currency smoothly
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                    // Trend line right beneath the main metric value if present
-                    if (trend != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        trend!,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: trendUp ? Colors.green.shade700 : Colors.red.shade700,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.all(10.0),
-                decoration: BoxDecoration(
-                  color: iconBackground,
-                  borderRadius: BorderRadius.circular(12.0),
-                ),
-                child: Icon(
-                  icon,
-                  color: iconColor,
-                  size: 28,
-                ),
-              ),
-            ],
+          // Icon
+          Container(
+            padding: const EdgeInsets.all(9.0),
+            decoration: BoxDecoration(
+              color: iconBackground,
+              borderRadius: BorderRadius.circular(12.0),
+            ),
+            child: Icon(icon, color: iconColor, size: 24),
           ),
-          
-          // Bottom Section: Label text
+          const SizedBox(height: 14),
+
+          // Value — same size on every card
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              softWrap: false,
+              style: const TextStyle(
+                fontSize: _valueSize,
+                height: 1.2,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+          ),
+
+          if (trend != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              trend!,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: trendUp ? Colors.green.shade700 : Colors.red.shade700,
+              ),
+            ),
+          ],
+          const SizedBox(height: 4),
+
+          // Label
           Text(
             label,
             style: TextStyle(

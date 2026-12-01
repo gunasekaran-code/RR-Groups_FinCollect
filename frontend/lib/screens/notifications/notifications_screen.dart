@@ -11,6 +11,9 @@ import '../../services/NotificationService.dart';
 import '../../services/session_service.dart';
 import '../../services/customer_api_service.dart';
 import 'notification_state.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import 'package:fincollect/widgets/app_heading.dart';
 
 enum NotificationFilter { all, unread, emiDue, overdue, approvals, reminders }
 
@@ -451,7 +454,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       return AppShell(
         currentRoute: AppRoutes.notifications,
         title: l10n.notificationsScreenTitle,
-        body: const Center(child: CircularProgressIndicator()),
+        body: const Center(child: AppLoader()),
       );
     }
 
@@ -523,61 +526,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  /// Phone: subtitle above two full-width buttons.
-  /// Tablet: subtitle on the left, buttons sized to their labels on the right.
-  Widget _buildHeader(AppLocalizations l10n, bool isTablet) {
-    final subtitle = Text(
-      l10n.notificationsSubtitle,
-      style:
-          TextStyle(color: AppColors.kTextMuted, fontSize: isTablet ? 15 : 14),
-    );
-    final buttonPadding =
-        EdgeInsets.symmetric(horizontal: isTablet ? 20 : 12, vertical: 14);
-    final markAll = OutlinedButton.icon(
-      onPressed: _unreadCount == 0 ? null : _markAllRead,
-      icon: const Icon(Icons.done_all_rounded, size: 18),
-      label: Text(l10n.markAllRead),
-      style: OutlinedButton.styleFrom(padding: buttonPadding),
-    );
-    final send = ElevatedButton.icon(
-      onPressed: _openSendDialog,
-      icon: const Icon(Icons.send_rounded, size: 18),
-      label: Text(l10n.send),
-      style: ElevatedButton.styleFrom(padding: buttonPadding),
-    );
+Widget _buildHeader(AppLocalizations l10n, bool isTablet) {
+  final buttonPadding =
+      EdgeInsets.symmetric(horizontal: isTablet ? 20 : 12, vertical: 14);
 
-    if (isTablet) {
-      return Row(
-        children: [
-          Expanded(child: subtitle),
-          const SizedBox(width: 16),
-          markAll,
-          if (_canSendNotifications) ...[
-            const SizedBox(width: 12),
-            send,
-          ],
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 6),
-        subtitle,
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(child: markAll),
-            if (_canSendNotifications) ...[
-              const SizedBox(width: 10),
-              Expanded(child: send),
-            ],
-          ],
+  return AppHeading(
+    eyebrow: l10n.phNotificationsEyebrow,
+    title: l10n.phNotificationsTitle,
+    subtitle: l10n.notificationsSubtitle,
+    bottomSpacing: isTablet ? 24 : 20,
+    actions: [
+      OutlinedButton.icon(
+        onPressed: _unreadCount == 0 ? null : _markAllRead,
+        icon: const Icon(Icons.done_all_rounded, size: 18),
+        label: Text(l10n.markAllRead),
+        style: OutlinedButton.styleFrom(padding: buttonPadding),
+      ),
+      if (_canSendNotifications)
+        ElevatedButton.icon(
+          onPressed: _openSendDialog,
+          icon: const Icon(Icons.send_rounded, size: 18),
+          label: Text(l10n.send),
+          style: ElevatedButton.styleFrom(padding: buttonPadding),
         ),
-      ],
-    );
-  }
+    ],
+  );
+}
 
   Widget _buildStats(AppLocalizations l10n, bool isTablet) {
     final cards = [
@@ -780,11 +754,7 @@ class _StatCard extends StatelessWidget {
 
     return Container(
       padding: EdgeInsets.all(horizontal ? 18 : 14),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: horizontal
           ? Row(
               children: [
@@ -1066,21 +1036,7 @@ class _NotificationCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: n.read ? AppColors.kBorder : AppColors.kGold,
-            width: n.read ? 1 : 1.4,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.ink900.withValues(alpha: 0.05),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1190,7 +1146,265 @@ class _SendNotificationDialogState extends State<_SendNotificationDialog> {
   void dispose() {
     _titleCtrl.dispose();
     _messageCtrl.dispose();
+    _searchCtrl.dispose();
+    _pickerScroll.dispose();
     super.dispose();
+  }
+
+  final _searchCtrl = TextEditingController();
+  final _pickerScroll = ScrollController();
+
+  // -- customer picker -------------------------------------------------------
+
+  /// Search, a "selected / Select all / Clear" bar, and the customer list.
+  /// The list is one column on phones and two on tablets and the web, and
+  /// its height follows the screen so the rest of the form stays reachable.
+  Widget _buildCustomerPicker(BuildContext context, AppLocalizations l10n) {
+    final screen = MediaQuery.sizeOf(context);
+    final isWide = screen.width >= _tabletBreakpoint;
+    final listMaxHeight = isWide
+        ? 340.0
+        : (screen.height * 0.34).clamp(200.0, 300.0);
+
+    final visible = _filteredCustomers;
+    final selectable =
+        visible.where((c) => _customerUserIds.containsKey(c['id'])).toList();
+    final allVisibleSelected = selectable.isNotEmpty &&
+        selectable.every((c) => _selectedIds.contains(c['id']));
+    final selectedCount = _selectedIds.length;
+
+    Widget list;
+    if (_loadingCustomers) {
+      list = const Padding(
+        padding: EdgeInsets.all(28),
+        child: Center(child: AppLoader()),
+      );
+    } else if (visible.isEmpty) {
+      list = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.person_search_outlined,
+                size: 32, color: AppColors.kTextMuted),
+            const SizedBox(height: 8),
+            Text(l10n.noCustomersFoundInList,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.kTextMuted)),
+          ],
+        ),
+      );
+    } else {
+      list = LayoutBuilder(builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 480 ? 2 : 1;
+        return Scrollbar(
+          controller: _pickerScroll,
+          thumbVisibility: isWide,
+          child: GridView.builder(
+            controller: _pickerScroll,
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(6),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisExtent: 60,
+              crossAxisSpacing: 6,
+              mainAxisSpacing: 4,
+            ),
+            itemCount: visible.length,
+            itemBuilder: (context, i) => _customerRow(visible[i], l10n),
+          ),
+        );
+      });
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _searchCtrl,
+          onChanged: (v) => setState(() => _search = v),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 20),
+            hintText: l10n.searchCustomersHint,
+            suffixIcon: _search.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: l10n.clearSearchTooltip,
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () => setState(() {
+                      _searchCtrl.clear();
+                      _search = '';
+                    }),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppColors.kSurface,
+            border: Border.all(color: AppColors.kBorder),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Selection bar
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+                decoration: BoxDecoration(
+                  color: AppColors.kGold.withValues(alpha: 0.06),
+                  border: const Border(
+                      bottom: BorderSide(color: AppColors.kBorder)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        selectedCount == 0
+                            ? l10n.noRecipientsSelected
+                            : l10n.recipientsSelectedCount(selectedCount),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: selectedCount == 0
+                              ? AppColors.kTextMuted
+                              : AppColors.kGoldDark,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: selectable.isEmpty || allVisibleSelected
+                          ? null
+                          : () => setState(() => _selectedIds
+                              .addAll(selectable.map((c) => c['id']!))),
+                      style: _pickerActionStyle,
+                      child: Text(l10n.pickerSelectAll),
+                    ),
+                    TextButton(
+                      onPressed: selectedCount == 0
+                          ? null
+                          : () => setState(_selectedIds.clear),
+                      style: _pickerActionStyle,
+                      child: Text(l10n.pickerClear),
+                    ),
+                  ],
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: listMaxHeight),
+                child: list,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  static final ButtonStyle _pickerActionStyle = TextButton.styleFrom(
+    foregroundColor: AppColors.kGoldDark,
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    minimumSize: const Size(0, 36),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+  );
+
+  Widget _customerRow(Map<String, String> c, AppLocalizations l10n) {
+    final id = c['id']!;
+    final name = (c['name'] ?? '').trim();
+    final email = (c['email'] ?? '').trim();
+    final enabled = _customerUserIds.containsKey(id);
+    final checked = _selectedIds.contains(id);
+    // Only show a second line when there is something to say, so names
+    // without an email sit centred beside the checkbox.
+    final secondary = enabled ? email : l10n.noPortalLogin;
+
+    void toggle() => setState(() {
+          if (checked) {
+            _selectedIds.remove(id);
+          } else {
+            _selectedIds.add(id);
+          }
+        });
+
+    return Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: Material(
+        color: checked
+            ? AppColors.kGold.withValues(alpha: 0.10)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: enabled ? toggle : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                Checkbox(
+                  value: checked,
+                  onChanged: enabled ? (_) => toggle() : null,
+                  activeColor: AppColors.kGold,
+                  visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4)),
+                ),
+                const SizedBox(width: 4),
+                CircleAvatar(
+                  radius: 16,
+                  backgroundColor: AppColors.kGold.withValues(alpha: 0.15),
+                  child: Text(
+                    name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.kGoldDark,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name.isEmpty ? '—' : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.kTextDark,
+                        ),
+                      ),
+                      if (secondary.isNotEmpty)
+                        Text(
+                          secondary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: enabled
+                                ? AppColors.kTextMuted
+                                : AppColors.kDanger,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadCustomers() async {
@@ -1378,74 +1592,7 @@ class _SendNotificationDialogState extends State<_SendNotificationDialog> {
           ),
           if (!_allCustomers) ...[
             const SizedBox(height: 12),
-            TextField(
-              onChanged: (v) => setState(() => _search = v),
-              decoration: InputDecoration(
-                isDense: true,
-                prefixIcon: const Icon(Icons.search, size: 20),
-                hintText: l10n.searchCustomersHint,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 220),
-              decoration: BoxDecoration(
-                border: Border.all(color: AppColors.kBorder),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: _loadingCustomers
-                  ? const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  : _filteredCustomers.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Center(
-                            child: Text(l10n.noCustomersFoundInList,
-                                style: const TextStyle(
-                                    color: AppColors.kTextMuted)),
-                          ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          padding: EdgeInsets.zero,
-                          itemCount: _filteredCustomers.length,
-                          separatorBuilder: (_, __) => const Divider(
-                              height: 1, color: AppColors.kBorder),
-                          itemBuilder: (context, i) {
-                            final c = _filteredCustomers[i];
-                            final id = c['id']!;
-                            final checked = _selectedIds.contains(id);
-                            return CheckboxListTile(
-                              value: checked,
-                              enabled: _customerUserIds.containsKey(id),
-                              onChanged: _customerUserIds.containsKey(id)
-                                  ? (v) => setState(() {
-                                        if (v == true) {
-                                          _selectedIds.add(id);
-                                        } else {
-                                          _selectedIds.remove(id);
-                                        }
-                                      })
-                                  : null,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: Text(c['name'] ?? '',
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.kTextDark)),
-                              subtitle: Text(
-                                  _customerUserIds.containsKey(id)
-                                      ? (c['email'] ?? '')
-                                      : l10n.noPortalLogin,
-                                  style: const TextStyle(
-                                      color: AppColors.kTextMuted,
-                                      fontSize: 12)),
-                              activeColor: AppColors.kGold,
-                            );
-                          },
-                        ),
-            ),
+            _buildCustomerPicker(context, l10n),
           ],
           const SizedBox(height: 20),
           Text(l10n.typeLabel,

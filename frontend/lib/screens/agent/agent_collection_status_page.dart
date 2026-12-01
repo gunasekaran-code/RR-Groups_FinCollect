@@ -8,6 +8,8 @@ import '../../services/auth_api_service.dart' show ApiException;
 import '../../widgets/app_shell.dart';
 import '../../models/agent_portfolio_model.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
 
 // -----------------------------------------------------------------------------
 // PAGE IMPLEMENTATION
@@ -141,7 +143,7 @@ class _AgentCollectionStatusPageState extends State<AgentCollectionStatusPage> {
               if (_isLoading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 96),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: AppLoader()),
                 )
               else if (_error != null)
                 Padding(
@@ -477,11 +479,7 @@ class _DashboardStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -840,11 +838,7 @@ class _CustomerExpandableRowState extends State<CustomerExpandableRow> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.kBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: AppGlass.decoration(context, radius: 12),
       child: Column(
         children: [
           Row(
@@ -897,11 +891,7 @@ class _CustomerExpandableRowState extends State<CustomerExpandableRow> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.kBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: AppGlass.decoration(context, radius: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -970,11 +960,7 @@ class _CustomerExpandableRowState extends State<CustomerExpandableRow> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.kBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: AppGlass.decoration(context, radius: 12),
       child: Column(
         children: [
           Row(

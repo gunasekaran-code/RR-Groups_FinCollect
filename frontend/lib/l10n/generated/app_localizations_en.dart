@@ -12,7 +12,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'RR Groups';
 
   @override
-  String get welcomeMessage => 'Welcome to FinCollect';
+  String get welcomeMessage => 'Welcome to RR Groups';
 
   @override
   String get loans => 'Loans';
@@ -869,7 +869,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get loansInterestOnlyScheduleNote =>
-      'This is an interest-only loan. Principal repayment is flexible and isn\'t reflected in the schedule below.';
+      'The first month\'s interest is deducted at disbursement. The last instalment is the principal, which can be paid in parts at any time.';
 
   @override
   String get loansCustomerRequiredTitle => 'Customer Required';
@@ -1057,6 +1057,23 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String loansSummaryTenureMonths(int count) {
     return 'Over $count months';
+  }
+
+  @override
+  String get loansSummaryFirstMonthDeducted => 'First month, deducted upfront';
+
+  @override
+  String get loansSummaryPrincipalInParts => 'Principal — pay in parts anytime';
+
+  @override
+  String loansSummaryPrincipalPlusMonthsInterest(String principal, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count months\'',
+      one: '1 month\'s',
+    );
+    return '$principal + $_temp0 interest';
   }
 
   @override
@@ -4065,4 +4082,216 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get custDashStatusPaid => 'Paid';
+
+  @override
+  String get pickerSelectAll => 'Select all';
+
+  @override
+  String get pickerClear => 'Clear';
+
+  @override
+  String get paymentRemindersOn => 'Payment reminders turned on';
+
+  @override
+  String get paymentRemindersOnMsg =>
+      'Customers will receive due-date reminders.';
+
+  @override
+  String get paymentRemindersOff => 'Payment reminders turned off';
+
+  @override
+  String get paymentRemindersOffMsg =>
+      'Automatic due-date reminders are paused.';
+
+  @override
+  String get groupUpdatesOn => 'Group updates turned on';
+
+  @override
+  String get groupUpdatesOnMsg =>
+      'Members will be notified of auctions and payments.';
+
+  @override
+  String get groupUpdatesOff => 'Group updates turned off';
+
+  @override
+  String get groupUpdatesOffMsg =>
+      'Group auction and payment alerts are paused.';
+
+  @override
+  String get notificationSettingFailed => 'Couldn\'t update setting';
+
+  @override
+  String get phCustomersEyebrow => 'Directory';
+
+  @override
+  String get phCustomersTitle => 'Customer Directory';
+
+  @override
+  String get phCustomersSubtitle =>
+      'Manage customer profiles and loan accounts.';
+
+  @override
+  String get phLoansEyebrow => 'Portfolio';
+
+  @override
+  String get phLoansTitle => 'Loan Management';
+
+  @override
+  String get phRepaymentEyebrow => 'Schedule';
+
+  @override
+  String get phRepaymentTitle => 'Repayment Overview';
+
+  @override
+  String get phRepaymentNav => 'Repayment';
+
+  @override
+  String get phCollectionsEyebrow => 'Payments';
+
+  @override
+  String get phCollectionsTitle => 'Collection Tracking';
+
+  @override
+  String get phMyRouteEyebrow => 'My Route';
+
+  @override
+  String get phMyCollectionsTitle => 'Today\'s Collections';
+
+  @override
+  String get phProfileEyebrow => 'Account';
+
+  @override
+  String get phProfileTitle => 'My Account';
+
+  @override
+  String get phProfileSubtitle => 'Manage your account details and security';
+
+  @override
+  String get phSettingsEyebrow => 'Account Center';
+
+  @override
+  String get phSettingsTitle => 'Preferences';
+
+  @override
+  String get phSettingsSubtitle =>
+      'Your profile, notifications, language and help';
+
+  @override
+  String get phChitGroupsEyebrow => 'Savings';
+
+  @override
+  String get phChitGroupsTitle => 'Chit Group Management';
+
+  @override
+  String get phFundsEyebrow => 'Deposits';
+
+  @override
+  String get phFundsTitle => 'Savings Funds';
+
+  @override
+  String get phNotificationsEyebrow => 'Alerts';
+
+  @override
+  String get phNotificationsTitle => 'Activity & Reminders';
+
+  @override
+  String get phOverdueEyebrow => 'Recovery';
+
+  @override
+  String get phOverdueTitle => 'Overdue Follow-ups';
+
+  @override
+  String get phReportsEyebrow => 'Performance';
+
+  @override
+  String get phReportsTitle => 'Business Insights';
+
+  @override
+  String get phRecycleBinEyebrow => 'Archive';
+
+  @override
+  String get phRecycleBinTitle => 'Deleted Records';
+
+  @override
+  String get phHandoverEyebrow => 'Cash Desk';
+
+  @override
+  String get phHandoverTitle => 'Cash Settlement';
+
+  @override
+  String get phAgentsEyebrow => 'Field Team';
+
+  @override
+  String get phAgentsTitle => 'Collection Agents';
+
+  @override
+  String get phUsersEyebrow => 'Administration';
+
+  @override
+  String get phUsersTitle => 'Roles & Access';
+
+  @override
+  String get phAccountBookEyebrow => 'Ledger';
+
+  @override
+  String get phAccountBookTitle => 'Cash & Lending Ledger';
+
+  @override
+  String get phPaymentHistoryTitle => 'Payment Records';
+
+  @override
+  String get phRouteEyebrow => 'Field Route';
+
+  @override
+  String get phRouteTitle => 'Collection Stops';
+
+  @override
+  String get phAgentMapEyebrow => 'Live Tracking';
+
+  @override
+  String get phAgentMapTitle => 'Agents in the Field';
+
+  @override
+  String get phPromotionsNav => 'Promotions';
+
+  @override
+  String get phPromotionsEyebrow => 'Marketing';
+
+  @override
+  String get phPromotionsTitle => 'Website Banners';
+
+  @override
+  String get phPromotionsSubtitle =>
+      'Upload new posters, choose the live popup and track banner history.';
+
+  @override
+  String get phOffersNav => 'Latest Offers';
+
+  @override
+  String get phOffersEyebrow => 'Offers';
+
+  @override
+  String get phOffersTitle => 'Current Promotions';
+
+  @override
+  String get phOffersSubtitle => 'The latest offers from RR Groups.';
+
+  @override
+  String get phHelpEyebrow => 'Help Center';
+
+  @override
+  String get phSupportTitle => 'We\'re Here to Help';
+
+  @override
+  String get phSupportSubtitle => 'Call, email or message our support team';
+
+  @override
+  String get phFaqTitle => 'Frequently Asked Questions';
+
+  @override
+  String get phFaqSubtitle =>
+      'Quick answers about loans, payments and your account';
+
+  @override
+  String get phCloseLoanEyebrow => 'Early Settlement';
 }

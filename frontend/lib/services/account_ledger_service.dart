@@ -89,6 +89,62 @@ class AccountLedgerService {
         .toList();
   }
 
+  /// Rows asked for per request. The server returns at most 500 at a time.
+  static const int _streamChunkSize = 500;
+
+  /// Stops a misbehaving server from keeping this loop going forever.
+  static const int _maxStreamChunks = 400;
+
+  /// Fetch every transaction in the unified stream, [_streamChunkSize] rows
+  /// per request, until the server runs out. A single request is capped at
+  /// 500 rows, which is why the book used to stop there.
+  ///
+  /// [onChunk] gets all rows so far after each request (`done` on the last),
+  /// so the screen can show the first rows while the rest load; returning
+  /// false stops the loading.
+  ///
+  /// `paged=1` asks a server that supports it for a stable order and the
+  /// total; an older server ignores it and answers with a plain list, which
+  /// works the same way here. Rows are de-duplicated, since an older server's
+  /// order can shift a row across a chunk boundary.
+  Future<List<AccountLedgerEntry>> fetchAllTransactions({
+    required bool Function(List<AccountLedgerEntry> rows, bool done) onChunk,
+  }) async {
+    final rows = <AccountLedgerEntry>[];
+    final seen = <String>{};
+
+    for (var chunk = 0; chunk < _maxStreamChunks; chunk++) {
+      final offset = chunk * _streamChunkSize;
+      final uri = Uri.parse(_endpoint).replace(queryParameters: {
+        'action': 'stream',
+        'paged': '1',
+        'limit': '$_streamChunkSize',
+        'offset': '$offset',
+      });
+      final res = await _client.get(uri, headers: _headers);
+
+      if (res.statusCode != 200) {
+        throw AccountLedgerException(
+          _errorMessage(res, 'Failed to load account book transactions'),
+        );
+      }
+
+      final decoded = jsonDecode(res.body);
+      final list = _extractList(decoded);
+      for (final item in list) {
+        final entry = AccountLedgerEntry.fromJson(item as Map<String, dynamic>);
+        if (seen.add(entry.selectionKey)) rows.add(entry);
+      }
+
+      final total = decoded is Map ? int.tryParse('${decoded['total']}') : null;
+      final done = list.length < _streamChunkSize ||
+          (total != null && offset + _streamChunkSize >= total) ||
+          chunk == _maxStreamChunks - 1;
+      if (!onChunk(List.of(rows), done) || done) break;
+    }
+    return rows;
+  }
+
   /// Fetch the server-calculated, real-time Account Book totals.
   Future<AccountLedgerSummary> fetchSummary() async {
     final uri = Uri.parse(_endpoint).replace(queryParameters: {

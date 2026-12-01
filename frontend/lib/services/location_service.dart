@@ -30,7 +30,7 @@ class LocationService {
     });
     final res = await http.get(uri, headers: {
       // Nominatim asks for an identifying header; adjust to your app name.
-      'User-Agent': 'FinCollect-App/1.0',
+      'User-Agent': 'RRGroups-App/1.0',
     });
     if (res.statusCode != 200) {
       throw LocationServiceException('Lookup failed (${res.statusCode})');

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'app_dropdown.dart';
 
 /// Global, reusable agent-selection dropdown.
 ///
@@ -89,10 +90,9 @@ class AgentDropdown<T> extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        DropdownButtonFormField<T>(
-          initialValue: value,
-          isExpanded: true, // critical for small screens: prevents overflow
-          decoration: InputDecoration(isDense: true, hintText: hintText),
+        AppDropdown<T>(
+          value: value,
+          hintText: hintText,
           onChanged: enabled ? onChanged : null,
           validator: validator,
           items: items
@@ -103,11 +103,10 @@ class AgentDropdown<T> extends StatelessWidget {
                     labelOf(item),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: (isActiveOf?.call(item) ?? true)
-                          ? AppColors.kTextDark
-                          : AppColors.kTextMuted,
-                    ),
+                    // Inactive agents stay selectable, shown muted.
+                    style: (isActiveOf?.call(item) ?? true)
+                        ? null
+                        : TextStyle(color: context.textSubtle),
                   ),
                 ),
               )

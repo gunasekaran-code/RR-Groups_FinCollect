@@ -892,7 +892,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get loansInterestOnlyScheduleNote =>
-      'यह केवल ब्याज़ वाला लोन है। मूलधन का पुनर्भुगतान लचीला है और नीचे दिए गए शेड्यूल में नहीं दर्शाया गया है।';
+      'पहले महीने का ब्याज लोन देते समय ही काट लिया जाता है। आख़िरी किश्त मूलधन है, जिसे कभी भी किश्तों में चुकाया जा सकता है।';
 
   @override
   String get loansCustomerRequiredTitle => 'ग्राहक आवश्यक है';
@@ -1092,6 +1092,18 @@ class AppLocalizationsHi extends AppLocalizations {
       one: '$count महीने से अधिक',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get loansSummaryFirstMonthDeducted => 'पहला महीना, पहले ही काटा गया';
+
+  @override
+  String get loansSummaryPrincipalInParts =>
+      'मूलधन — कभी भी किश्तों में चुकाएँ';
+
+  @override
+  String loansSummaryPrincipalPlusMonthsInterest(String principal, int count) {
+    return '$principal + $count महीने का ब्याज';
   }
 
   @override
@@ -4135,4 +4147,215 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get custDashStatusPaid => 'भुगतान किया';
+
+  @override
+  String get pickerSelectAll => 'सभी चुनें';
+
+  @override
+  String get pickerClear => 'साफ़ करें';
+
+  @override
+  String get paymentRemindersOn => 'भुगतान रिमाइंडर चालू किए गए';
+
+  @override
+  String get paymentRemindersOnMsg =>
+      'ग्राहकों को देय तिथि के रिमाइंडर मिलेंगे।';
+
+  @override
+  String get paymentRemindersOff => 'भुगतान रिमाइंडर बंद किए गए';
+
+  @override
+  String get paymentRemindersOffMsg =>
+      'स्वचालित देय तिथि रिमाइंडर रोक दिए गए हैं।';
+
+  @override
+  String get groupUpdatesOn => 'समूह अपडेट चालू किए गए';
+
+  @override
+  String get groupUpdatesOnMsg =>
+      'सदस्यों को नीलामी और भुगतान की सूचना मिलेगी।';
+
+  @override
+  String get groupUpdatesOff => 'समूह अपडेट बंद किए गए';
+
+  @override
+  String get groupUpdatesOffMsg =>
+      'समूह नीलामी और भुगतान अलर्ट रोक दिए गए हैं।';
+
+  @override
+  String get notificationSettingFailed => 'सेटिंग अपडेट नहीं हो सकी';
+
+  @override
+  String get phCustomersEyebrow => 'निर्देशिका';
+
+  @override
+  String get phCustomersTitle => 'ग्राहक निर्देशिका';
+
+  @override
+  String get phCustomersSubtitle =>
+      'ग्राहक प्रोफ़ाइल और ऋण खाते प्रबंधित करें।';
+
+  @override
+  String get phLoansEyebrow => 'पोर्टफोलियो';
+
+  @override
+  String get phLoansTitle => 'ऋण प्रबंधन';
+
+  @override
+  String get phRepaymentEyebrow => 'अनुसूची';
+
+  @override
+  String get phRepaymentTitle => 'चुकौती अवलोकन';
+
+  @override
+  String get phRepaymentNav => 'चुकौती';
+
+  @override
+  String get phCollectionsEyebrow => 'भुगतान';
+
+  @override
+  String get phCollectionsTitle => 'संग्रह ट्रैकिंग';
+
+  @override
+  String get phMyRouteEyebrow => 'मेरा रूट';
+
+  @override
+  String get phMyCollectionsTitle => 'आज के संग्रह';
+
+  @override
+  String get phProfileEyebrow => 'खाता';
+
+  @override
+  String get phProfileTitle => 'मेरा खाता';
+
+  @override
+  String get phProfileSubtitle => 'अपने खाते का विवरण और सुरक्षा प्रबंधित करें';
+
+  @override
+  String get phSettingsEyebrow => 'खाता केंद्र';
+
+  @override
+  String get phSettingsTitle => 'प्राथमिकताएँ';
+
+  @override
+  String get phSettingsSubtitle => 'आपकी प्रोफ़ाइल, सूचनाएँ, भाषा और सहायता';
+
+  @override
+  String get phChitGroupsEyebrow => 'बचत';
+
+  @override
+  String get phChitGroupsTitle => 'चिट समूह प्रबंधन';
+
+  @override
+  String get phFundsEyebrow => 'जमा';
+
+  @override
+  String get phFundsTitle => 'बचत फंड';
+
+  @override
+  String get phNotificationsEyebrow => 'अलर्ट';
+
+  @override
+  String get phNotificationsTitle => 'गतिविधि और अनुस्मारक';
+
+  @override
+  String get phOverdueEyebrow => 'वसूली';
+
+  @override
+  String get phOverdueTitle => 'बकाया फ़ॉलो-अप';
+
+  @override
+  String get phReportsEyebrow => 'प्रदर्शन';
+
+  @override
+  String get phReportsTitle => 'व्यावसायिक इनसाइट्स';
+
+  @override
+  String get phRecycleBinEyebrow => 'संग्रह';
+
+  @override
+  String get phRecycleBinTitle => 'हटाए गए रिकॉर्ड';
+
+  @override
+  String get phHandoverEyebrow => 'कैश डेस्क';
+
+  @override
+  String get phHandoverTitle => 'नकद निपटान';
+
+  @override
+  String get phAgentsEyebrow => 'फ़ील्ड टीम';
+
+  @override
+  String get phAgentsTitle => 'संग्रह एजेंट';
+
+  @override
+  String get phUsersEyebrow => 'प्रशासन';
+
+  @override
+  String get phUsersTitle => 'भूमिकाएँ और पहुँच';
+
+  @override
+  String get phAccountBookEyebrow => 'बहीखाता';
+
+  @override
+  String get phAccountBookTitle => 'नकद और ऋण बहीखाता';
+
+  @override
+  String get phPaymentHistoryTitle => 'भुगतान रिकॉर्ड';
+
+  @override
+  String get phRouteEyebrow => 'फ़ील्ड रूट';
+
+  @override
+  String get phRouteTitle => 'संग्रह पड़ाव';
+
+  @override
+  String get phAgentMapEyebrow => 'लाइव ट्रैकिंग';
+
+  @override
+  String get phAgentMapTitle => 'फ़ील्ड में एजेंट';
+
+  @override
+  String get phPromotionsNav => 'प्रमोशन';
+
+  @override
+  String get phPromotionsEyebrow => 'मार्केटिंग';
+
+  @override
+  String get phPromotionsTitle => 'वेबसाइट बैनर';
+
+  @override
+  String get phPromotionsSubtitle =>
+      'नए पोस्टर अपलोड करें, लाइव पॉपअप चुनें और बैनर इतिहास देखें।';
+
+  @override
+  String get phOffersNav => 'नवीनतम ऑफ़र';
+
+  @override
+  String get phOffersEyebrow => 'ऑफ़र';
+
+  @override
+  String get phOffersTitle => 'वर्तमान प्रमोशन';
+
+  @override
+  String get phOffersSubtitle => 'RR Groups के नवीनतम ऑफ़र।';
+
+  @override
+  String get phHelpEyebrow => 'सहायता केंद्र';
+
+  @override
+  String get phSupportTitle => 'हम मदद के लिए यहाँ हैं';
+
+  @override
+  String get phSupportSubtitle => 'हमारी सहायता टीम को कॉल, ईमेल या संदेश करें';
+
+  @override
+  String get phFaqTitle => 'अक्सर पूछे जाने वाले प्रश्न';
+
+  @override
+  String get phFaqSubtitle =>
+      'ऋण, भुगतान और आपके खाते के बारे में त्वरित उत्तर';
+
+  @override
+  String get phCloseLoanEyebrow => 'शीघ्र निपटान';
 }

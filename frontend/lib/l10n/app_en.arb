@@ -1,7 +1,7 @@
 {
   "@@locale": "en",
   "appTitle": "RR Groups",
-  "welcomeMessage": "Welcome to FinCollect",
+  "welcomeMessage": "Welcome to RR Groups",
   "loans": "Loans",
   "collections": "Collections",
   "settings": "Settings",
@@ -61,7 +61,6 @@
   "@customersDeleteMessage": {
     "placeholders": { "name": { "type": "String" } }
   },
-  "delete": "Delete",
   "customersDeletedTitle": "Customer deleted",
   "customersDeletedMessage": "{name} was removed successfully",
   "@customersDeletedMessage": {
@@ -145,7 +144,6 @@
 
   "customerUploadPhoto": "Upload Photo",
   "customerSaveChanges": "Save Changes",
-  "cancel": "Cancel",
 
   "customerFormValidationTitle": "Check the form",
   "customerFormValidationMessage": "Please fix the highlighted fields before saving",
@@ -372,7 +370,7 @@
   "loansShowSchedule": "Show Schedule",
   "loansRepaymentSchedule": "Repayment Schedule",
   "loansRefreshScheduleTooltip": "Refresh schedule",
-  "loansInterestOnlyScheduleNote": "This is an interest-only loan. Principal repayment is flexible and isn't reflected in the schedule below.",
+  "loansInterestOnlyScheduleNote": "The first month's interest is deducted at disbursement. The last instalment is the principal, which can be paid in parts at any time.",
 
   "loansCustomerRequiredTitle": "Customer Required",
   "loansCustomerRequiredMessage": "Please select a customer before saving this loan.",
@@ -468,6 +466,10 @@
   "@loansSummaryTenureMonths": {
     "placeholders": { "count": { "type": "int" } }
   },
+  "loansSummaryFirstMonthDeducted": "First month, deducted upfront",
+  "loansSummaryPrincipalInParts": "Principal — pay in parts anytime",
+  "loansSummaryPrincipalPlusMonthsInterest": "{principal} + {count, plural, =1{1 month's} other{{count} months'}} interest",
+  "@loansSummaryPrincipalPlusMonthsInterest": { "placeholders": { "principal": { "type": "String" }, "count": { "type": "int" } } },
 
   "loansSummaryWeeklyInstallment": "Weekly Installment",
   "loansSummaryWeeksEqual": "10 weeks totalling {principal}",
@@ -1602,8 +1604,6 @@
   "@noNotificationsHere": {
     "description": "Empty state shown when the filtered notification list has no items"
   },
-
-  "retry": "Retry",
   "@retry": {
     "description": "Button label to retry loading notifications after an error"
   },
@@ -1648,8 +1648,6 @@
       }
     }
   },
-
-  "delete": "Delete",
   "@delete": {
     "description": "Confirm button label for deleting a notification"
   },
@@ -1790,327 +1788,6 @@
       }
     }
   },
-
-  "cancel": "Cancel",
-  "@cancel": {
-    "description": "Button label to dismiss the send-notification dialog without sending"
-  },
-
-  "titleRequiredError": "Title required",
-  "@titleRequiredError": {
-    "description": "Validation error toast when the notification title is empty"
-  },
-
-  "noCustomersFoundError": "No customers found",
-  "@noCustomersFoundError": {
-    "description": "Error toast when there are no customers to send to at all"
-  },
-
-  "noLinkedCustomerLoginsFoundError": "No linked customer logins found",
-  "@noLinkedCustomerLoginsFoundError": {
-    "description": "Error toast when no customers have a linked portal login"
-  },
-
-  "selectAtLeastOneRecipientError": "Select at least one recipient",
-  "@selectAtLeastOneRecipientError": {
-    "description": "Error toast when sending with manual selection but nothing is selected"
-  },
-
-  "noEligibleRecipientsToastTitle": "No eligible recipients",
-  "@noEligibleRecipientsToastTitle": {
-    "description": "Error toast title when selected customers have no portal login"
-  },
-
-  "noEligibleRecipientsToastMessage": "Selected customers need a portal login to receive notifications.",
-  "@noEligibleRecipientsToastMessage": {
-    "description": "Error toast message when selected customers have no portal login"
-  },
-
-  "notificationSentToastTitle": "Notification sent",
-  "@notificationSentToastTitle": {
-    "description": "Success toast title after a notification is sent"
-  },
-
-  "recipientsCount": "{count, plural, =1{1 recipient} other{{count} recipients}}",
-  "@recipientsCount": {
-    "description": "Success toast message showing how many recipients received the notification",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "5"
-      }
-    }
-  },
-
-  "sendFailedToastTitle": "Send failed",
-  "@sendFailedToastTitle": {
-    "description": "Error toast title when sending a notification fails"
-  },
-
-  "couldNotLoadCustomersToastTitle": "Could not load customers",
-  "@couldNotLoadCustomersToastTitle": {
-    "description": "Error toast title when the customer list fails to load"
-  },
-
-  "notificationsScreenTitle": "Notifications",
-  "@notificationsScreenTitle": {
-    "description": "Title of the notifications screen, shown in the app shell app bar"
-  },
-
-  "notificationsSubtitle": "Stay on top of dues, approvals, and reminders",
-  "@notificationsSubtitle": {
-    "description": "Subtitle shown under the notifications screen title"
-  },
-
-  "markAllRead": "Mark all read",
-  "@markAllRead": {
-    "description": "Button label to mark every notification as read"
-  },
-
-  "send": "Send",
-  "@send": {
-    "description": "Button label to open/submit the send-notification dialog"
-  },
-
-  "statTotal": "TOTAL",
-  "@statTotal": {
-    "description": "Stat card label for total notification count"
-  },
-
-  "statUnread": "UNREAD",
-  "@statUnread": {
-    "description": "Stat card label for unread notification count"
-  },
-
-  "statOverdue": "OVERDUE",
-  "@statOverdue": {
-    "description": "Stat card label for overdue notification count"
-  },
-
-  "filterAll": "All",
-  "@filterAll": {
-    "description": "Notification filter pill: show all notifications"
-  },
-
-  "filterUnread": "Unread",
-  "@filterUnread": {
-    "description": "Notification filter pill: show only unread notifications"
-  },
-
-  "filterEmiDue": "EMI Due",
-  "@filterEmiDue": {
-    "description": "Notification filter pill: show only EMI due notifications"
-  },
-
-  "filterOverdue": "Overdue",
-  "@filterOverdue": {
-    "description": "Notification filter pill: show only overdue notifications"
-  },
-
-  "filterApprovals": "Approvals",
-  "@filterApprovals": {
-    "description": "Notification filter pill: show only approval notifications"
-  },
-
-  "filterReminders": "Reminders",
-  "@filterReminders": {
-    "description": "Notification filter pill: show only reminder notifications"
-  },
-
-  "noNotificationsHere": "No notifications here.",
-  "@noNotificationsHere": {
-    "description": "Empty state shown when the filtered notification list has no items"
-  },
-
-  "retry": "Retry",
-  "@retry": {
-    "description": "Button label to retry loading notifications after an error"
-  },
-
-  "failedToLoadNotifications": "Failed to load notifications",
-  "@failedToLoadNotifications": {
-    "description": "Inline error message shown when notifications fail to load"
-  },
-
-  "couldNotLoadNotificationsToastTitle": "Could not load notifications",
-  "@couldNotLoadNotificationsToastTitle": {
-    "description": "Toast title shown when notifications fail to load"
-  },
-
-  "allNotificationsClearedToastTitle": "All notifications cleared",
-  "@allNotificationsClearedToastTitle": {
-    "description": "Toast title shown after successfully marking all notifications as read"
-  },
-
-  "allNotificationsClearedToastMessage": "Everything has been marked as read.",
-  "@allNotificationsClearedToastMessage": {
-    "description": "Toast message shown after successfully marking all notifications as read"
-  },
-
-  "failedToUpdateToastTitle": "Failed to update",
-  "@failedToUpdateToastTitle": {
-    "description": "Toast title shown when marking all notifications as read fails"
-  },
-
-  "deleteNotificationTitle": "Delete Notification",
-  "@deleteNotificationTitle": {
-    "description": "Title of the confirmation dialog shown before deleting a notification"
-  },
-
-  "deleteNotificationMessage": "Are you sure you want to delete \"{title}\"? It will be moved to the Recycle Bin and can be restored later.",
-  "@deleteNotificationMessage": {
-    "description": "Confirmation message shown before deleting a notification",
-    "placeholders": {
-      "title": {
-        "type": "String",
-        "example": "EMI due tomorrow"
-      }
-    }
-  },
-
-  "delete": "Delete",
-  "@delete": {
-    "description": "Confirm button label for deleting a notification"
-  },
-
-  "notificationRemovedToastTitle": "Notification removed",
-  "@notificationRemovedToastTitle": {
-    "description": "Toast title shown after successfully deleting a notification"
-  },
-
-  "failedToDeleteToastTitle": "Failed to delete",
-  "@failedToDeleteToastTitle": {
-    "description": "Toast title shown when deleting a notification fails"
-  },
-
-  "markedAsReadToastTitle": "Marked as read",
-  "@markedAsReadToastTitle": {
-    "description": "Toast title shown after successfully marking a single notification as read"
-  },
-
-  "failedToMarkAsReadToastTitle": "Failed to mark as read",
-  "@failedToMarkAsReadToastTitle": {
-    "description": "Toast title shown when marking a single notification as read fails"
-  },
-
-  "userIdLabel": "user_id: {id}",
-  "@userIdLabel": {
-    "description": "Debug/reference label showing the user id on a notification card",
-    "placeholders": {
-      "id": {
-        "type": "String",
-        "example": "usr_12345"
-      }
-    }
-  },
-
-  "sendNotificationTitle": "Send Notification",
-  "@sendNotificationTitle": {
-    "description": "Title of the send-notification bottom sheet"
-  },
-
-  "sendNotificationSubtitle": "Notify your customers instantly",
-  "@sendNotificationSubtitle": {
-    "description": "Subtitle of the send-notification bottom sheet"
-  },
-
-  "recipientsLabel": "RECIPIENTS",
-  "@recipientsLabel": {
-    "description": "Section label for choosing notification recipients"
-  },
-
-  "allCustomers": "All Customers",
-  "@allCustomers": {
-    "description": "Toggle chip: send to all customers"
-  },
-
-  "selectLabel": "Select",
-  "@selectLabel": {
-    "description": "Toggle chip: manually select customers"
-  },
-
-  "searchCustomersHint": "Search customers...",
-  "@searchCustomersHint": {
-    "description": "Search field hint for filtering the customer list"
-  },
-
-  "noCustomersFoundInList": "No customers found.",
-  "@noCustomersFoundInList": {
-    "description": "Empty state inside the customer selection list"
-  },
-
-  "noPortalLogin": "No portal login",
-  "@noPortalLogin": {
-    "description": "Shown next to a customer who has no linked portal login and cannot receive notifications"
-  },
-
-  "typeLabel": "TYPE",
-  "@typeLabel": {
-    "description": "Section label for choosing the notification type"
-  },
-
-  "typeInfo": "Info",
-  "@typeInfo": {
-    "description": "Notification type option: informational"
-  },
-
-  "typeReminder": "Reminder",
-  "@typeReminder": {
-    "description": "Notification type option: reminder"
-  },
-
-  "typeEmiDue": "EMI Due",
-  "@typeEmiDue": {
-    "description": "Notification type option: EMI due"
-  },
-
-  "typeOverdue": "Overdue",
-  "@typeOverdue": {
-    "description": "Notification type option: overdue"
-  },
-
-  "typeApproval": "Approval",
-  "@typeApproval": {
-    "description": "Notification type option: approval"
-  },
-
-  "titleFieldLabel": "TITLE",
-  "@titleFieldLabel": {
-    "description": "Label for the notification title input field"
-  },
-
-  "titleFieldHint": "e.g. EMI due tomorrow",
-  "@titleFieldHint": {
-    "description": "Placeholder text for the notification title input field"
-  },
-
-  "messageFieldLabel": "MESSAGE",
-  "@messageFieldLabel": {
-    "description": "Label for the notification message input field"
-  },
-
-  "messageFieldHint": "Write your message...",
-  "@messageFieldHint": {
-    "description": "Placeholder text for the notification message input field"
-  },
-
-  "noRecipientsSelected": "No recipients selected",
-  "@noRecipientsSelected": {
-    "description": "Shown when zero recipients are selected for the notification being composed"
-  },
-
-  "recipientsSelectedCount": "{count, plural, =1{1 recipient selected} other{{count} recipients selected}}",
-  "@recipientsSelectedCount": {
-    "description": "Shown with the number of recipients currently selected",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "example": "5"
-      }
-    }
-  },
-
-  "cancel": "Cancel",
   "@cancel": {
     "description": "Button label to dismiss the send-notification dialog without sending"
   },
@@ -3196,5 +2873,76 @@
   "custDashStatusOverdue": "Overdue",
   "custDashStatusPending": "Pending",
   "custDashStatusPartial": "Partial",
-  "custDashStatusPaid": "Paid"
+  "custDashStatusPaid": "Paid",
+  "pickerSelectAll": "Select all",
+  "@pickerSelectAll": { "description": "Selects every customer currently shown in the recipient picker" },
+  "pickerClear": "Clear",
+  "@pickerClear": { "description": "Clears all selected recipients in the recipient picker" },
+  "paymentRemindersOn": "Payment reminders turned on",
+  "paymentRemindersOnMsg": "Customers will receive due-date reminders.",
+  "paymentRemindersOff": "Payment reminders turned off",
+  "paymentRemindersOffMsg": "Automatic due-date reminders are paused.",
+  "groupUpdatesOn": "Group updates turned on",
+  "groupUpdatesOnMsg": "Members will be notified of auctions and payments.",
+  "groupUpdatesOff": "Group updates turned off",
+  "groupUpdatesOffMsg": "Group auction and payment alerts are paused.",
+  "notificationSettingFailed": "Couldn't update setting",
+
+  "phCustomersEyebrow": "Directory",
+  "phCustomersTitle": "Customer Directory",
+  "phCustomersSubtitle": "Manage customer profiles and loan accounts.",
+  "phLoansEyebrow": "Portfolio",
+  "phLoansTitle": "Loan Management",
+  "phRepaymentEyebrow": "Schedule",
+  "phRepaymentTitle": "Repayment Overview",
+  "phRepaymentNav": "Repayment",
+  "phCollectionsEyebrow": "Payments",
+  "phCollectionsTitle": "Collection Tracking",
+  "phMyRouteEyebrow": "My Route",
+  "phMyCollectionsTitle": "Today's Collections",
+  "phProfileEyebrow": "Account",
+  "phProfileTitle": "My Account",
+  "phProfileSubtitle": "Manage your account details and security",
+  "phSettingsEyebrow": "Account Center",
+  "phSettingsTitle": "Preferences",
+  "phSettingsSubtitle": "Your profile, notifications, language and help",
+  "phChitGroupsEyebrow": "Savings",
+  "phChitGroupsTitle": "Chit Group Management",
+  "phFundsEyebrow": "Deposits",
+  "phFundsTitle": "Savings Funds",
+  "phNotificationsEyebrow": "Alerts",
+  "phNotificationsTitle": "Activity & Reminders",
+  "phOverdueEyebrow": "Recovery",
+  "phOverdueTitle": "Overdue Follow-ups",
+  "phReportsEyebrow": "Performance",
+  "phReportsTitle": "Business Insights",
+  "phRecycleBinEyebrow": "Archive",
+  "phRecycleBinTitle": "Deleted Records",
+  "phHandoverEyebrow": "Cash Desk",
+  "phHandoverTitle": "Cash Settlement",
+  "phAgentsEyebrow": "Field Team",
+  "phAgentsTitle": "Collection Agents",
+  "phUsersEyebrow": "Administration",
+  "phUsersTitle": "Roles & Access",
+  "phAccountBookEyebrow": "Ledger",
+  "phAccountBookTitle": "Cash & Lending Ledger",
+  "phPaymentHistoryTitle": "Payment Records",
+  "phRouteEyebrow": "Field Route",
+  "phRouteTitle": "Collection Stops",
+  "phAgentMapEyebrow": "Live Tracking",
+  "phAgentMapTitle": "Agents in the Field",
+  "phPromotionsNav": "Promotions",
+  "phPromotionsEyebrow": "Marketing",
+  "phPromotionsTitle": "Website Banners",
+  "phPromotionsSubtitle": "Upload new posters, choose the live popup and track banner history.",
+  "phOffersNav": "Latest Offers",
+  "phOffersEyebrow": "Offers",
+  "phOffersTitle": "Current Promotions",
+  "phOffersSubtitle": "The latest offers from RR Groups.",
+  "phHelpEyebrow": "Help Center",
+  "phSupportTitle": "We're Here to Help",
+  "phSupportSubtitle": "Call, email or message our support team",
+  "phFaqTitle": "Frequently Asked Questions",
+  "phFaqSubtitle": "Quick answers about loans, payments and your account",
+  "phCloseLoanEyebrow": "Early Settlement"
 }

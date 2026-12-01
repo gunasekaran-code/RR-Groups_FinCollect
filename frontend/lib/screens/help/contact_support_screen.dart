@@ -3,8 +3,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../theme/confirm_dialog.dart';
 import '../../services/NotificationService.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_dropdown.dart';
 
 class ContactSupportScreen extends StatefulWidget {
   const ContactSupportScreen({super.key});
@@ -164,44 +168,20 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         physics: const BouncingScrollPhysics(),
         children: [
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 2),
-            child: Text(
-              'RR Groups · Help Center',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.kTextMuted,
-              ),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 20),
-            child: Text(
-              'Contact Support',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: AppColors.kTextDark,
-              ),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: AppHeading(
+              eyebrow: AppLocalizations.of(context).phHelpEyebrow,
+              title: AppLocalizations.of(context).phSupportTitle,
+              subtitle: AppLocalizations.of(context).phSupportSubtitle,
+              bottomSpacing: 20,
             ),
           ),
 
           // Quick Contact Options Card
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.kSurface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.kBorder.withOpacity(0.5)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.02),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+            decoration: AppGlass.decoration(context, radius: 20),
             child: Row(
               children: [
                 Expanded(
@@ -236,18 +216,7 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
           // Contact Form Card
           Container(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.kSurface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.kBorder.withOpacity(0.5)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.02),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+            decoration: AppGlass.decoration(context, radius: 20),
             child: Form(
               key: _formKey,
               child: Column(
@@ -264,29 +233,11 @@ class _ContactSupportScreenState extends State<ContactSupportScreen> {
                   const SizedBox(height: 16),
 
                   // Category Dropdown
-                  DropdownButtonFormField<String>(
-                    initialValue: _selectedCategory,
-                    decoration: InputDecoration(
-                      labelText: 'Category',
-                      labelStyle: const TextStyle(color: AppColors.kTextMuted),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: AppColors.kBorder.withOpacity(0.6),
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: AppColors.kBorder.withOpacity(0.6),
-                        ),
-                      ),
-                    ),
+                  AppDropdown<String>(
+                    value: _selectedCategory,
+                    labelText: 'Category',
                     items: _categories.map((cat) {
-                      return DropdownMenuItem(
-                        value: cat,
-                        child: Text(cat, style: const TextStyle(fontSize: 14)),
-                      );
+                      return DropdownMenuItem(value: cat, child: Text(cat));
                     }).toList(),
                     onChanged: (val) {
                       if (val != null) setState(() => _selectedCategory = val);

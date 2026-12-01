@@ -6,6 +6,7 @@ import '../models/app_user.dart';
 import '../models/user_role.dart';
 import '../theme/locale_controller.dart';
 import 'api_client.dart';
+import 'push_notification_service.dart';
 
 class SessionService {
   SessionService._internal();
@@ -101,10 +102,16 @@ class SessionService {
     // never set one). Not awaited so login isn't blocked on local I/O; the
     // UI updates the moment the read resolves, which is effectively instant.
     LocaleController.loadForUser(user.userId);
+    // Fire-and-forget: save this device's FCM token for the new user and
+    // subscribe to their role topic. Never blocks or fails the login.
+    PushNotificationService.instance.onSignedIn();
     return user;
   }
 
   void logout() {
+    // Detach this device from the outgoing user's pushes while their token
+    // is still valid. Fire-and-forget so logout stays instant.
+    PushNotificationService.instance.onSignedOut(token);
     currentUser = null;
     token = null;
     _promoPopupAttempted = false;

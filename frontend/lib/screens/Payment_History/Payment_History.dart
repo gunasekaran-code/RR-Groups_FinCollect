@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../routes/app_routes.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/status_badge.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass_toast.dart';
@@ -9,6 +11,8 @@ import '../../services/collection_api_service.dart';
 import '../../services/loan_service.dart';
 import '../../services/session_service.dart';
 import '../../models/user_role.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
 
 class PaymentHistoryScreen extends StatefulWidget {
   const PaymentHistoryScreen({super.key});
@@ -146,7 +150,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
                   if (_loading)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 60),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(child: AppLoader()),
                     )
                   else if (_error != null)
                     _buildErrorState()
@@ -164,19 +168,13 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
 
   // "13 payments · Total paid: ₹23,800" + refresh button, as in the reference.
   Widget _buildSummaryBar() {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
+    return AppHeading(
+      eyebrow: AppLocalizations.of(context).phCollectionsEyebrow,
+      title: AppLocalizations.of(context).phPaymentHistoryTitle,
+      subtitle:
           '${_payments.length} payments · Total paid: ${PaymentHistoryItem.formatAmount(_totalPaid)}',
-          style: TextStyle(
-            fontSize: 15,
-            color: scheme.onSurfaceVariant,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 12),
+      bottomSpacing: 0,
+      actions: [
         SizedBox(
           height: 40,
           width: 40,
@@ -196,6 +194,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       ],
     );
   }
+
 
   Widget _buildErrorState() {
     final scheme = Theme.of(context).colorScheme;
@@ -221,11 +220,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
       return Container(
         padding: const EdgeInsets.all(24),
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          border: Border.all(color: AppColors.kBorder),
-          borderRadius: BorderRadius.circular(12),
-        ),
+        decoration: AppGlass.decoration(context, radius: 12),
         child: const Text(
           'No payments found',
           style: TextStyle(color: AppColors.kTextMuted),
@@ -276,12 +271,9 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
 
     return Card(
       margin: EdgeInsets.zero,
-      color: AppColors.kSurface,
+      color: AppGlass.fill(context),
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        side: const BorderSide(color: AppColors.kBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: AppGlass.cardShape(context, radius: 12),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Scrollbar(

@@ -1,6 +1,6 @@
 {
-    "name": "fincollect",
-    "short_name": "fincollect",
+    "name": "RR Groups",
+    "short_name": "RR Groups",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",

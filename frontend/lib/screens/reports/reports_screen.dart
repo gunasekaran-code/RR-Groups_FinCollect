@@ -5,9 +5,13 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
 import '../../theme/glass_toast.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_date&time.dart';
 
 String formatIndianCurrency(num value, {bool withSymbol = true}) {
   final isNegative = value < 0;
@@ -142,18 +146,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Future<void> _pickDate({required bool isStart}) async {
     final initial = isStart ? _startDate : _endDate;
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: initial,
+      initial: initial,
       firstDate: DateTime(1990),
       lastDate: DateTime(2100),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme:
-              Theme.of(context).colorScheme.copyWith(primary: AppColors.kGold),
-        ),
-        child: child!,
-      ),
+      mode: AppDateTimeMode.date,
     );
     if (picked == null) return;
     setState(() {
@@ -201,12 +199,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
           controller: _scrollController, // Connected scroll controller
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
           children: [
-            const SizedBox(height: 6),
-            Text(
-              l10n.reportsSubtitle,
-              style: const TextStyle(color: AppColors.kTextMuted, fontSize: 14),
+            AppHeading(
+              eyebrow: l10n.phReportsEyebrow,
+              title: l10n.phReportsTitle,
+              subtitle: l10n.reportsSubtitle,
+              bottomSpacing: 16,
             ),
-            const SizedBox(height: 16),
             LayoutBuilder(
               builder: (context, constraints) {
                 final narrow = constraints.maxWidth < 380;
@@ -273,7 +271,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (_isLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 60),
-        child: Center(child: CircularProgressIndicator(color: AppColors.kGold)),
+        child: Center(child: AppLoader()),
       );
     }
 
@@ -305,11 +303,7 @@ class _ErrorState extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 20),
       child: Column(
         children: [
           const Icon(Icons.cloud_off_outlined, size: 40, color: AppColors.kTextMuted),
@@ -438,11 +432,7 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -686,11 +676,7 @@ class _MetricRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Row(
         children: [
           Expanded(
@@ -814,11 +800,7 @@ class _ChartCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

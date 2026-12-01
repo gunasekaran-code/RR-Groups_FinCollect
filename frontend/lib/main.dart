@@ -4,7 +4,9 @@ import 'package:http/http.dart' as http;
 import 'l10n/generated/app_localizations.dart';
 import 'models/user_role.dart';
 import 'routes/app_routes.dart';
+import 'widgets/app_update_dialog.dart';
 import 'services/connectivity_service.dart';
+import 'services/push_notification_service.dart';
 import 'services/session_service.dart';
 import 'services/session_http_client.dart';
 import 'services/branding_service.dart';
@@ -64,6 +66,16 @@ Future<void> main() {
             .initialize()
             .timeout(const Duration(seconds: 5));
       } catch (_) {}
+      try {
+        await PushNotificationService.instance
+            .initialize()
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {}
+      // A saved session skips the login screen, so register for push here.
+      // Not awaited: it may show the notification permission prompt.
+      if (SessionService.instance.currentUser != null) {
+        PushNotificationService.instance.onSignedIn();
+      }
       ConnectivityService.instance.start();
       runApp(const FinCollectApp());
     },
@@ -123,7 +135,12 @@ class FinCollectApp extends StatelessWidget {
         page = const LoginScreen();
         break;
       case AppRoutes.dashboard:
-        page = _guarded(_dashboardForRole(currentRole), UserRole.values);
+        // After login (or a saved session) the dashboard checks the Play
+        // Store and slides up the update popup if a newer build exists.
+        page = _guarded(
+          AppUpdateGate(child: _dashboardForRole(currentRole)),
+          UserRole.values,
+        );
         break;
       case AppRoutes.customers:
         page = _guarded(const CustomersScreen(), UserRole.values);
@@ -201,7 +218,7 @@ class FinCollectApp extends StatelessWidget {
         page = _guarded(
           const AppShell(
             currentRoute: AppRoutes.profile,
-            title: 'My Profile',
+            title: 'Profile',
             body: ProfilePage(showScaffold: false),
           ),
           UserRole.values,

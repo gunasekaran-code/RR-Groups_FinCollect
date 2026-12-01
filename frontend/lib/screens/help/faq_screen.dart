@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
+import '../../l10n/generated/app_localizations.dart';
 import 'contact_support_screen.dart';
+import '../../theme/glass.dart';
 
 /// FAQ screen — searchable, grouped questions about RR Groups'
 /// Loan & Collection Suite (loans, field collections, chit funds, security).
@@ -156,43 +159,19 @@ class _FaqScreenState extends State<FaqScreen> {
         physics: const BouncingScrollPhysics(),
         children: [
           // Header titles inside body
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 2),
-            child: Text(
-              'RR Groups · Help Center',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.kTextMuted,
-              ),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 20),
-            child: Text(
-              'Frequently Asked Questions',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: AppColors.kTextDark,
-              ),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: AppHeading(
+              eyebrow: AppLocalizations.of(context).phHelpEyebrow,
+              title: AppLocalizations.of(context).phFaqTitle,
+              subtitle: AppLocalizations.of(context).phFaqSubtitle,
+              bottomSpacing: 20,
             ),
           ),
 
           // Search Bar
           Container(
-            decoration: BoxDecoration(
-              color: AppColors.kSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.kBorder.withOpacity(0.6)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.02),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+            decoration: AppGlass.decoration(context, radius: 16),
             child: TextField(
               controller: _searchCtrl,
               onChanged: (v) => setState(() => _query = v),
@@ -285,18 +264,7 @@ class _FaqScreenState extends State<FaqScreen> {
                 ),
               ),
               Container(
-                decoration: BoxDecoration(
-                  color: AppColors.kSurface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.kBorder.withOpacity(0.5)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.02),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
+                decoration: AppGlass.decoration(context, radius: 20),
                 child: Theme(
                   data: Theme.of(context).copyWith(
                     dividerColor: Colors.transparent,

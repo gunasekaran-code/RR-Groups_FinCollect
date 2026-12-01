@@ -3,6 +3,7 @@ import '../../theme/glass_toast.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
 import '../../widgets/agent_dropdown.dart';
 import '../../models/cash_handover.dart';
 import '../../services/cash_handover_api_service.dart';
@@ -11,6 +12,9 @@ import '../../services/session_service.dart';
 import '../../models/user_role.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_date&time.dart';
 
 String formatIndianCurrency(num value, {bool withSymbol = true}) {
   final isNegative = value < 0;
@@ -376,7 +380,7 @@ class _CashHandoverScreenState extends State<CashHandoverScreen> {
           return RefreshIndicator(
             onRefresh: _loadData,
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Center(child: AppLoader())
                 : _loadError != null
                     ? Center(
                         child: Padding(
@@ -401,13 +405,12 @@ class _CashHandoverScreenState extends State<CashHandoverScreen> {
                     : ListView(
                         padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
                         children: [
-                          const SizedBox(height: 6),
-                          Text(
-                            l10n.handoverSubtitle,
-                            style: const TextStyle(
-                                color: AppColors.kTextMuted, fontSize: 14),
+                          AppHeading(
+                            eyebrow: l10n.phHandoverEyebrow,
+                            title: l10n.phHandoverTitle,
+                            subtitle: l10n.handoverSubtitle,
+                            bottomSpacing: 16,
                           ),
-                          const SizedBox(height: 16),
                           Wrap(
                               spacing: 12,
                               runSpacing: 10,
@@ -466,11 +469,7 @@ class _CashHandoverScreenState extends State<CashHandoverScreen> {
                           const SizedBox(height: 24),
                           Container(
                             padding: EdgeInsets.all(narrow ? 14 : 20),
-                            decoration: BoxDecoration(
-                              color: AppColors.kSurface,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppColors.kBorder),
-                            ),
+                            decoration: AppGlass.decoration(context, radius: 20),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -500,11 +499,7 @@ class _CashHandoverScreenState extends State<CashHandoverScreen> {
                           const SizedBox(height: 20),
                           Container(
                             padding: EdgeInsets.all(narrow ? 14 : 20),
-                            decoration: BoxDecoration(
-                              color: AppColors.kSurface,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: AppColors.kBorder),
-                            ),
+                            decoration: AppGlass.decoration(context, radius: 20),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -586,14 +581,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: highlight ? AppColors.kGold : AppColors.kBorder,
-          width: highlight ? 1.5 : 1,
-        ),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1139,19 +1127,12 @@ class _RecordHandoverDialogState extends State<_RecordHandoverDialog> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _date,
+      initial: _date,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: Theme.of(context)
-              .colorScheme
-              .copyWith(primary: AppColors.kGold),
-        ),
-        child: child!,
-      ),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null) setState(() => _date = picked);
   }

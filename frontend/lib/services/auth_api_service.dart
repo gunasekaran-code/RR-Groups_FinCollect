@@ -93,18 +93,34 @@ Future<Map<String, dynamic>> login(
     return _post('request_otp', {'email': email, 'mobile': mobile});
   }
 
+  /// Check the OTP alone, before the new-password screen is shown.
+  /// Returns `{ ok, reset_token }`; pass `reset_token` to [resetPassword].
+  /// Throws [ApiException] (e.g. "Incorrect OTP…") when the code is wrong.
+  Future<Map<String, dynamic>> verifyOtp({
+    required String email,
+    required String mobile,
+    required String otp,
+  }) {
+    return _post('verify_otp', {'email': email, 'mobile': mobile, 'otp': otp});
+  }
+
   /// Step 2: verify OTP + set new password.
   Future<Map<String, dynamic>> resetPassword({
     required String email,
     required String mobile,
     required String otp,
     required String newPassword,
+    required String confirmPassword,
+    String? resetToken,
   }) {
     return _post('reset_password', {
       'email': email,
       'mobile': mobile,
       'otp': otp,
+      // Proof from verify_otp that the code was checked first.
+      if (resetToken != null && resetToken.isNotEmpty) 'reset_token': resetToken,
       'new_password': newPassword,
+      'confirm_password': confirmPassword,
     });
   }
 

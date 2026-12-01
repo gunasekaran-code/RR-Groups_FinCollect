@@ -6,6 +6,8 @@ import '../routes/app_routes.dart';
 import '../services/connectivity_service.dart';
 import '../services/session_service.dart';
 import '../theme/app_theme.dart';
+import '../theme/glass.dart';
+import '../theme/responsive.dart';
 import '../screens/agent_collection/agent_collection_screen.dart';
 import '../screens/collections/collections_screen.dart';
 import '../screens/customers/customers_screen.dart';
@@ -64,12 +66,12 @@ class AppShell extends StatefulWidget {
     AppRoutes.dashboard: 'Dashboard',
     AppRoutes.customers: 'Customers',
     AppRoutes.loans: 'Loans',
-    AppRoutes.repayment: 'Repayment Schedule',
+    AppRoutes.repayment: 'Repayment',
     AppRoutes.collections: 'Collections',
     AppRoutes.chitGroups: 'Chits',
     AppRoutes.funds: 'My Funds',
     AppRoutes.notifications: 'Notifications',
-    AppRoutes.profile: 'My Profile',
+    AppRoutes.profile: 'Profile',
     AppRoutes.settings: 'Settings',
   };
 
@@ -468,9 +470,10 @@ class _AppShellState extends State<AppShell> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
+    final screen = Responsive.of(context);
+    final isDesktop = screen == ScreenSize.desktop;
+
+    final appBar = AppBar(
         backgroundColor: scheme.surface,
         elevation: 0,
         titleSpacing: 8,
@@ -482,6 +485,7 @@ class _AppShellState extends State<AppShell> {
             fontSize: 18,
           ),
         ),
+        automaticallyImplyLeading: !isDesktop,
         leading: widget.showBackButton
             ? IconButton(
                 tooltip: 'Back',
@@ -590,29 +594,93 @@ actions: [
             ),
           ),
         ],
-      ),
-      drawer: widget.showBackButton
-          ? null
-          : AppDrawer(currentRoute: currentRoute),
-      body: SafeArea(
+      );
+
+    // Every page sits on the same glowing glass backdrop (lib/theme/glass.dart).
+    final body = GlassBackground(
+      child: SafeArea(
         // Offline replaces the page body only; the app bar and bottom nav
         // stay usable. Coming back online remounts the page so it reloads
         // whatever failed meanwhile.
-        child: ConnectivityService.instance.isOffline
-            ? const NoInternetView()
-            : KeyedSubtree(
-                key: ValueKey(ConnectivityService.instance.reconnectCount),
-                child: _buildActiveBody(),
+        child: _limitContentWidth(
+          ConnectivityService.instance.isOffline
+              ? const NoInternetView()
+              : KeyedSubtree(
+                  key: ValueKey(ConnectivityService.instance.reconnectCount),
+                  child: _buildActiveBody(),
+                ),
+        ),
+      ),
+    );
+
+    final floatingActionButton = !ConnectivityService.instance.isOffline &&
+            _activeRoute == widget.currentRoute
+        ? widget.floatingActionButton
+        : null;
+
+    // Desktop and wide web: the drawer is a permanent sidebar next to the
+    // page, and the sidebar replaces the bottom bar.
+    if (isDesktop) {
+      return Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppDrawer(currentRoute: currentRoute, embedded: true),
+            Expanded(
+              child: Scaffold(
+                backgroundColor: theme.scaffoldBackgroundColor,
+                appBar: appBar,
+                body: body,
+                floatingActionButton: floatingActionButton,
               ),
-      ),
-      bottomNavigationBar: AppBottomNav(
-        currentRoute: _activeRoute,
-        onTabSelected: (route) => setState(() => _activeRoute = route),
-      ),
-      floatingActionButton: !ConnectivityService.instance.isOffline &&
-              _activeRoute == widget.currentRoute
-          ? widget.floatingActionButton
-          : null,
+            ),
+          ],
+        ),
+      );
+    }
+
+    final bottomNav = AppBottomNav(
+      currentRoute: _activeRoute,
+      onTabSelected: (route) => setState(() => _activeRoute = route),
+    );
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: appBar,
+      drawer: widget.showBackButton
+          ? null
+          : AppDrawer(currentRoute: currentRoute),
+      body: body,
+      // On a tablet the bar keeps its phone proportions instead of
+      // stretching edge to edge.
+      bottomNavigationBar: screen == ScreenSize.tablet
+          ? Align(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: bottomNav,
+              ),
+            )
+          : bottomNav,
+      floatingActionButton: floatingActionButton,
+    );
+  }
+
+  /// Keeps page content to [Responsive.maxContentWidth], centred, on very
+  /// wide monitors; narrower screens use their full width.
+  Widget _limitContentWidth(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth <= Responsive.maxContentWidth) return child;
+        return Center(
+          child: SizedBox(
+            width: Responsive.maxContentWidth,
+            height: constraints.maxHeight,
+            child: child,
+          ),
+        );
+      },
     );
   }
 

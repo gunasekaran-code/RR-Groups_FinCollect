@@ -29,8 +29,20 @@ class AccountLedgerController extends ResourceController
             if ($action === 'summary' || $action === 'net_balance') {
                 json_out(AccountLedger::getRealtimeSummary());
             } elseif ($action === 'stream' || $action === 'transactions') {
-                $limit  = max(1, min(500, (int)($_GET['limit'] ?? 500)));
+                // Rows per request. The whole book is reached a page at a
+                // time through `offset`; this only bounds a single response.
+                $limit  = max(1, min(1000, (int)($_GET['limit'] ?? 500)));
                 $offset = max(0, (int)($_GET['offset'] ?? 0));
+                if (!empty($_GET['paged'])) {
+                    // { data, total, limit, offset } with search and filters
+                    // applied in the database. Without `paged` the reply stays
+                    // the bare list older app builds expect.
+                    json_out(AccountLedger::getUnifiedTransactionsPage($limit, $offset, [
+                        'q'       => $_GET['q'] ?? '',
+                        'section' => $_GET['section'] ?? null,
+                        'module'  => $_GET['module'] ?? null,
+                    ]));
+                }
                 $type   = $_GET['type'] ?? null;
                 json_out(AccountLedger::getUnifiedTransactions($limit, $offset, $type));
             } elseif ($action === 'outstanding' || $action === 'debtors') {

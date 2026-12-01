@@ -3,7 +3,7 @@ import 'dart:convert';
 import '../../../routes/app_routes.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/app_shell.dart';
-import '../../../widgets/page_header.dart';
+import '../../widgets/app_heading.dart';
 import '../../../widgets/status_badge.dart';
 import '../../../theme/confirm_dialog.dart';
 import '../../../theme/glass_toast.dart';
@@ -14,6 +14,8 @@ import '../../../l10n/generated/app_localizations.dart';
 import 'agent_collection_status_page.dart';
 import '../../widgets/responsive_stat_grid.dart';
 import '../../widgets/phone_numbers_field.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_dropdown.dart';
 
 String localizedRoleLabel(String role, AppLocalizations l10n) {
   switch (role) {
@@ -64,18 +66,7 @@ class StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12.0),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -481,26 +472,26 @@ class _AgentManagementScreenState extends State<AgentManagementScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  PageHeader(
-                    title: l10n.agentManagementTitle,
-                    subtitle: l10n.agentManagementSubtitle,
-                    actions: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: SizedBox(
-                          width: 150,
-                          child: ElevatedButton.icon(
-                            onPressed: _showAddAgentDialog,
-                            icon: const Icon(Icons.add),
-                            label: Text(l10n.agentAddButton),
-                            style: ElevatedButton.styleFrom(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 12),
-                            ),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                        isNarrow ? 20 : 24, 16, isNarrow ? 20 : 24, 8),
+                    child: AppHeading(
+                      eyebrow: l10n.phAgentsEyebrow,
+                      title: l10n.phAgentsTitle,
+                      subtitle: l10n.agentManagementSubtitle,
+                      bottomSpacing: 0,
+                      actions: [
+                        ElevatedButton.icon(
+                          onPressed: _showAddAgentDialog,
+                          icon: const Icon(Icons.add),
+                          label: Text(l10n.agentAddButton),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   _buildStatsRow(isNarrow, l10n),
                   const SizedBox(height: 8),
@@ -674,12 +665,9 @@ class _AgentManagementScreenState extends State<AgentManagementScreen> {
     return Card(
       margin: EdgeInsets.symmetric(
           horizontal: isNarrow ? 12.0 : 24.0, vertical: 8.0),
-      color: AppColors.kSurface,
+      color: AppGlass.fill(context),
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        side: const BorderSide(color: AppColors.kBorder),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      shape: AppGlass.cardShape(context, radius: 12),
       clipBehavior: Clip.antiAlias,
       child: Scrollbar(
         controller: scrollController,
@@ -1027,8 +1015,8 @@ class _AgentFormDialogState extends State<AgentFormDialog> {
                 fontWeight: FontWeight.bold,
                 color: AppColors.kTextMuted)),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          initialValue: value,
+        AppDropdown<String>(
+          value: value,
           items: items
               .map((i) => DropdownMenuItem(
                   value: i,
@@ -1037,10 +1025,6 @@ class _AgentFormDialogState extends State<AgentFormDialog> {
                       : localizedRoleLabel(i, l10n))))
               .toList(),
           onChanged: onChanged,
-          decoration: InputDecoration(
-            isDense: true,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          ),
         ),
       ],
     );

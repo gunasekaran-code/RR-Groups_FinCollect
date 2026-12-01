@@ -10,8 +10,11 @@ import '../../services/api_client.dart';
 import '../../services/session_service.dart';
 import '../Promotional Popup/promotional_popup.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/responsive.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
 
 String _formatIndianCurrency(double? amount) {
   if (amount == null) return '₹0';
@@ -330,57 +333,82 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
 
           return Stack(
             children: [
-              Positioned.fill(
-                child: Container(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                ),
-              ),
-              Positioned(
-                top: -60,
-                left: -40,
-                child: _blurOrb(220, AppColors.kGold.withValues(alpha: 0.35)),
-              ),
-              Positioned(
-                top: 220,
-                right: -60,
-                child: _blurOrb(200, AppColors.kInfo.withValues(alpha: 0.28)),
-              ),
-              Positioned(
-                bottom: 100,
-                left: -50,
-                child: _blurOrb(240, AppColors.kSuccess.withValues(alpha: 0.22)),
-              ),
+              // The glowing backdrop comes from AppShell (lib/theme/glass.dart).
               RefreshIndicator(
                 onRefresh: _refresh,
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _buildHeroBanner(
-                      context,
-                      todayLabel,
-                      greeting,
-                      firstName,
-                      data,
-                    ),
-                    const SizedBox(height: 16),
-                    _buildProfileRow(user),
-                    const SizedBox(height: 16),
-                    if (loading)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 64),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (error != null)
-                      _errorCard(error)
-                    else if (data != null) ...[
-                      _buildStatGrid(data.summary),
-                      const SizedBox(height: 16),
-                      _buildRouteCard(context, data.todayRoute),
-                      const SizedBox(height: 16),
-                      _buildQuickActionsRow(context),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  // Width the page actually has (the desktop sidebar is
+                  // already taken off), not the whole window.
+                  final width = constraints.maxWidth;
+                  final gutter = width < Responsive.tabletMin
+                      ? 16.0
+                      : width < Responsive.desktopMin
+                          ? 20.0
+                          : 28.0;
+                  final wide = width - gutter * 2 >= _twoColumnMin;
+                  return ListView(
+                    padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24),
+                    children: [
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                              maxWidth: Responsive.maxContentWidth),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildHeroBanner(
+                                context,
+                                todayLabel,
+                                greeting,
+                                firstName,
+                                data,
+                              ),
+                              const SizedBox(height: 16),
+                              _buildProfileRow(user),
+                              const SizedBox(height: 16),
+                              if (loading)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 64),
+                                  child: Center(child: AppLoader()),
+                                )
+                              else if (error != null)
+                                _errorCard(error)
+                              else if (data != null) ...[
+                                _buildStatGrid(data.summary),
+                                const SizedBox(height: 16),
+                                // Wide screens: route list beside the quick
+                                // actions; phones: one under the other.
+                                if (wide)
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        flex: 3,
+                                        child: _buildRouteCard(
+                                            context, data.todayRoute),
+                                      ),
+                                      const SizedBox(width: 16),
+                                      Expanded(
+                                        flex: 2,
+                                        child: _buildQuickActions(context,
+                                            stacked: true),
+                                      ),
+                                    ],
+                                  )
+                                else ...[
+                                  _buildRouteCard(context, data.todayRoute),
+                                  const SizedBox(height: 16),
+                                  _buildQuickActions(context),
+                                ],
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
-                  ],
-                ),
+                  );
+                }),
               ),
             ],
           );
@@ -390,6 +418,10 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
   }
 
   // -- helpers --------------------------------------------------------------
+
+  /// From this content width the route list and quick actions sit side by
+  /// side.
+  static const double _twoColumnMin = 900;
 
   Widget _buildHeroBanner(
     BuildContext context,
@@ -471,32 +503,8 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
   Widget _errorCard(String message) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kDanger.withValues(alpha: 0.25)),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16, border: Border.all(color: AppColors.kDanger.withValues(alpha: 0.25))),
       child: Text(message, style: const TextStyle(color: AppColors.kDanger)),
-    );
-  }
-
-  Widget _blurOrb(double size, Color color) {
-    return IgnorePointer(
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 0, sigmaY: 0),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [color, color.withValues(alpha: 0.0)],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -555,17 +563,21 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
                   fontSize: 16)),
         ),
         const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(user.name,
-                style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    color: AppColors.kTextDark)),
-            const Text('Field Collection Agent',
-                style: TextStyle(fontSize: 12, color: AppColors.kTextMuted)),
-          ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(user.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: AppColors.kTextDark)),
+              const Text('Field Collection Agent',
+                  style: TextStyle(fontSize: 12, color: AppColors.kTextMuted)),
+            ],
+          ),
         ),
       ],
     );
@@ -721,6 +733,62 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
       _ => AppColors.kTextMuted.withValues(alpha: 0.12),
     };
 
+    final number = Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text('${s.order}',
+          style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+              color: AppColors.kTextDark)),
+    );
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(s.customerName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                color: AppColors.kTextDark)),
+        Text('${s.loanNumber} • ${_formatIndianCurrency(s.amount)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, color: AppColors.kTextMuted)),
+      ],
+    );
+    final status = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: statusBg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        s.status.isEmpty
+            ? '-'
+            : s.status[0].toUpperCase() + s.status.substring(1),
+        style: TextStyle(
+            fontSize: 11, fontWeight: FontWeight.w600, color: statusColor),
+      ),
+    );
+    final collect = ElevatedButton(
+      onPressed: () => _startCollection(context, s),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.kGoldDark,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      child: const Text('Collect'),
+    );
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -729,94 +797,74 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 28,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text('${s.order}',
-                style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                    color: AppColors.kTextDark)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.customerName,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        color: AppColors.kTextDark)),
-                Text('${s.loanNumber} • ${_formatIndianCurrency(s.amount)}',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.kTextMuted)),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            margin: const EdgeInsets.only(right: 8),
-            decoration: BoxDecoration(
-              color: statusBg,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              s.status[0].toUpperCase() + s.status.substring(1),
-              style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: statusColor),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => _startCollection(context, s),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.kGoldDark,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text('Collect'),
-          ),
-        ],
-      ),
+      // Narrow phones: status and Collect drop under the name so the name
+      // isn't squeezed; wider screens keep everything on one line.
+      child: LayoutBuilder(builder: (context, constraints) {
+        if (constraints.maxWidth < 360) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                number,
+                const SizedBox(width: 10),
+                Expanded(child: details),
+              ]),
+              const SizedBox(height: 8),
+              Row(children: [
+                const SizedBox(width: 38),
+                status,
+                const Spacer(),
+                collect,
+              ]),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            number,
+            const SizedBox(width: 10),
+            Expanded(child: details),
+            const SizedBox(width: 8),
+            status,
+            const SizedBox(width: 8),
+            collect,
+          ],
+        );
+      }),
     );
   }
 
-  Widget _buildQuickActionsRow(BuildContext context) {
+  /// The two quick actions: side by side under the route on phones and
+  /// tablets, one above the other next to the route when [stacked].
+  Widget _buildQuickActions(BuildContext context, {bool stacked = false}) {
+    final viewRoute = _quickActionTile(
+      icon: Icons.location_on_outlined,
+      iconBg: const Color(0xFFFEF3C7),
+      iconColor: AppColors.kGoldDark,
+      title: 'View Route',
+      subtitle: 'Open map & stops',
+      onTap: () => Navigator.of(context).pushNamed(AppRoutes.routeMap),
+    );
+    final startCollection = _quickActionTile(
+      icon: Icons.currency_rupee,
+      iconBg: const Color(0xFFDCFCE7),
+      iconColor: AppColors.kSuccess,
+      title: 'Start Collection',
+      subtitle: 'Log a payment',
+      onTap: () => Navigator.of(context).pushNamed(AppRoutes.agentCollection),
+    );
+    if (stacked) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [viewRoute, const SizedBox(height: 12), startCollection],
+      );
+    }
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: _quickActionTile(
-            icon: Icons.location_on_outlined,
-            iconBg: const Color(0xFFFEF3C7),
-            iconColor: AppColors.kGoldDark,
-            title: 'View Route',
-            subtitle: 'Open map & stops',
-            onTap: () => Navigator.of(context).pushNamed(AppRoutes.routeMap),
-          ),
-        ),
+        Expanded(child: viewRoute),
         const SizedBox(width: 12),
-        Expanded(
-          child: _quickActionTile(
-            icon: Icons.currency_rupee,
-            iconBg: const Color(0xFFDCFCE7),
-            iconColor: AppColors.kSuccess,
-            title: 'Start Collection',
-            subtitle: 'Log a payment',
-            onTap: () =>
-                Navigator.of(context).pushNamed(AppRoutes.agentCollection),
-          ),
-        ),
+        Expanded(child: startCollection),
       ],
     );
   }

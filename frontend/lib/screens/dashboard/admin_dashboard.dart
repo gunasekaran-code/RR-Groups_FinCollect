@@ -14,10 +14,13 @@ import '../../services/report_service.dart';
 import '../../services/session_service.dart';
 import '../Promotional Popup/promotional_popup.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/responsive.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/stat_card.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
 
 String formatIndianCurrency(double? amount) {
   if (amount == null) return '₹0';
@@ -343,7 +346,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final AppUser user = SessionService.instance.currentUser!;
-    final theme = Theme.of(context);
     final todayLabel = DateFormat('EEEE, d MMMM y').format(DateTime.now());
     final firstName = user.name.split(' ').first;
     final greeting = _greetingForHour(_now.hour, l10n);
@@ -360,70 +362,111 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
           return Stack(
             children: [
-              Positioned.fill(
-                  child: Container(color: theme.scaffoldBackgroundColor)),
-              Positioned(
-                  top: -60,
-                  left: -40,
-                  child: _blurOrb(220, AppColors.kGold.withOpacity(0.35))),
-              Positioned(
-                  top: 220,
-                  right: -60,
-                  child: _blurOrb(200, AppColors.kInfo.withOpacity(0.28))),
-              Positioned(
-                  bottom: 100,
-                  left: -50,
-                  child: _blurOrb(240, AppColors.kSuccess.withOpacity(0.22))),
-              Positioned(
-                  bottom: -40,
-                  right: -30,
-                  child:
-                      _blurOrb(180, const Color(0xFF7C3AED).withOpacity(0.22))),
+              // The glowing backdrop comes from AppShell (lib/theme/glass.dart).
               RefreshIndicator(
                 onRefresh: _refresh,
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _buildHeroBanner(
-                        context, todayLabel, firstName, greeting, data, l10n),
-                    const SizedBox(height: 16),
-                    if (loading)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 64),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    else if (error != null)
-                      _errorCard(error)
-                    else if (data != null) ...[
-                     
-                      _buildStatGrid(data, l10n),
-                      const SizedBox(height: 16),
-                       _buildNetBalanceCard(data.ledger, l10n),
-                      const SizedBox(height: 16),
-                      _buildCollectionTrendCard(
-                          data.monthly.collectionTrend, l10n),
-                      const SizedBox(height: 16),
-                      _buildLoanStatusCard(data.monthly, l10n),
-                      const SizedBox(height: 16),
-                      _buildAgentPerformanceCard(data.agent, l10n),
-                      const SizedBox(height: 16),
-                      _buildMonthlyProgressCard(data.monthly, l10n),
-                      const SizedBox(height: 16),
-                      _buildQuickActionsCard(context, l10n),
-                      const SizedBox(height: 16),
-                      _buildRecentCollectionsCard(
-                          context, data.recentCollections, l10n),
-                      const SizedBox(height: 16),
-                      _buildRecentLoansCard(
-                          context, data.recentLoans, l10n),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  // Width the page actually has (the desktop sidebar is
+                  // already taken off), not the whole window.
+                  final width = constraints.maxWidth;
+                  final gutter = width < Responsive.tabletMin
+                      ? 16.0
+                      : width < Responsive.desktopMin
+                          ? 20.0
+                          : 28.0;
+                  return ListView(
+                    padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24),
+                    children: [
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                              maxWidth: Responsive.maxContentWidth),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildHeroBanner(context, todayLabel, firstName,
+                                  greeting, data, l10n),
+                              const SizedBox(height: 16),
+                              if (loading)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 64),
+                                  child: Center(child: AppLoader()),
+                                )
+                              else if (error != null)
+                                _errorCard(error)
+                              else if (data != null)
+                                ..._buildSections(
+                                    context, data, l10n, width - gutter * 2),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
-                  ],
-                ),
+                  );
+                }),
               ),
             ],
           );
         },
       ),
+    );
+  }
+
+  /// Phones keep one column in the original order. From [_twoColumnMin]
+  /// the cards sit side by side: balance and progress on the left, the
+  /// charts on the right, quick actions across, then recent collections
+  /// and recent loans next to each other.
+  static const double _twoColumnMin = 900;
+
+  List<Widget> _buildSections(BuildContext context, _DashboardData data,
+      AppLocalizations l10n, double width) {
+    const gap = SizedBox(height: 16);
+    final stats = _buildStatGrid(data, l10n);
+    final netBalance = _buildNetBalanceCard(data.ledger, l10n);
+    final trend =
+        _buildCollectionTrendCard(data.monthly.collectionTrend, l10n);
+    final loanStatus = _buildLoanStatusCard(data.monthly, l10n);
+    final agents = _buildAgentPerformanceCard(data.agent, l10n);
+    final progress = _buildMonthlyProgressCard(data.monthly, l10n);
+    final quickActions = _buildQuickActionsCard(context, l10n);
+    final recentCollections =
+        _buildRecentCollectionsCard(context, data.recentCollections, l10n);
+    final recentLoans = _buildRecentLoansCard(context, data.recentLoans, l10n);
+
+    if (width < _twoColumnMin) {
+      return [
+        stats, gap, netBalance, gap, trend, gap, loanStatus, gap, agents, gap,
+        progress, gap, quickActions, gap, recentCollections, gap, recentLoans,
+      ];
+    }
+    return [
+      stats,
+      gap,
+      _twoColumns(left: [netBalance, progress], right: [trend, loanStatus, agents]),
+      gap,
+      quickActions,
+      gap,
+      _twoColumns(left: [recentCollections], right: [recentLoans]),
+    ];
+  }
+
+  Widget _twoColumns({required List<Widget> left, required List<Widget> right}) {
+    Widget column(List<Widget> cards) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < cards.length; i++) ...[
+              if (i > 0) const SizedBox(height: 16),
+              cards[i],
+            ],
+          ],
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: column(left)),
+        const SizedBox(width: 16),
+        Expanded(child: column(right)),
+      ],
     );
   }
 
@@ -436,30 +479,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _errorCard(String message) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kDanger.withOpacity(0.25)),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16, border: Border.all(color: AppColors.kDanger.withOpacity(0.25))),
       child: Text(message, style: const TextStyle(color: AppColors.kDanger)),
-    );
-  }
-
-  Widget _blurOrb(double size, Color color) {
-    return IgnorePointer(
-      child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 0, sigmaY: 0),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(colors: [color, color.withOpacity(0.0)]),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -468,24 +489,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     EdgeInsetsGeometry padding = const EdgeInsets.all(16),
     double radius = 24,
     double blur = 18,
-    double opacity = 0.55,
   }) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: Container(
-          width: double.infinity,
-          padding: padding,
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(opacity),
-            borderRadius: BorderRadius.circular(radius),
-            border:
-                Border.all(color: Colors.white.withOpacity(0.65), width: 1.2),
-          ),
-          child: child,
-        ),
-      ),
+    // The app-wide glass card (lib/theme/glass.dart), frosted here as the
+    // dashboard always has been.
+    return GlassCard(
+      padding: padding,
+      radius: radius,
+      blur: blur,
+      child: child,
     );
   }
 
@@ -777,9 +788,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _sectionHeader(l10n.dashboardAgentPerformance,
               l10n.dashboardAgentPerformanceSubtitle),
           const SizedBox(height: 20),
-          SizedBox(
-              height: 200,
-              child: _buildBarChart(data, defaultColor: AppColors.kInfo)),
+          _buildBarChart(data, defaultColor: AppColors.kInfo),
         ],
       ),
     );
@@ -787,9 +796,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildBarChart(List<_BarDatum> data, {required Color defaultColor}) {
     const double chartHeight = 120;
-    return SizedBox(
-      height: chartHeight + 36,
-      child: Row(
+    // No fixed total height: the amount above and the name below each bar
+    // take whatever room the text needs (it grows on tablets and with the
+    // phone's font-size setting), so nothing can overflow.
+    return Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: data.map((d) {
           final barColor = d.color ?? defaultColor;
@@ -798,7 +808,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -835,6 +845,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(d.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                           fontSize: 12, color: AppColors.kTextMuted)),
                 ],
@@ -842,7 +854,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           );
         }).toList(),
-      ),
     );
   }
 
@@ -922,16 +933,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   fontWeight: FontWeight.bold,
                   color: AppColors.kTextDark)),
           const SizedBox(height: 16),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.8,
-            children:
-                actions.map((a) => _QuickActionButton(action: a)).toList(),
-          ),
+          // Columns follow the card's width (2 on phones, up to all 5 on
+          // a wide screen) and every button keeps the same height, instead
+          // of a fixed aspect ratio that makes them tall on tablets.
+          LayoutBuilder(builder: (context, constraints) {
+            final columns =
+                (constraints.maxWidth / 170).floor().clamp(2, actions.length);
+            return GridView.count(
+              crossAxisCount: columns,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio:
+                  ((constraints.maxWidth - 12 * (columns - 1)) / columns) / 64,
+              children:
+                  actions.map((a) => _QuickActionButton(action: a)).toList(),
+            );
+          }),
         ],
       ),
     );

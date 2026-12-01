@@ -6,6 +6,7 @@ import '../services/privilege_service.dart';
 import '../services/session_service.dart';
 import '../services/branding_service.dart';
 import '../theme/app_theme.dart';
+import '../theme/responsive.dart';
 import 'user_avatar.dart';
 import '../theme/confirm_dialog.dart'; // <-- Adjust this path to wherever you saved AppConfirmDialog
 
@@ -89,8 +90,8 @@ const List<_DrawerSection> _customerSections = [
     _DrawerItem(label: 'Dashboard', icon: Icons.grid_view_rounded, route: AppRoutes.dashboard),
   ]),
   _DrawerSection(title: 'MY ACCOUNT', items: [
-    // _DrawerItem(label: 'My Loans', icon: Icons.account_balance_outlined, route: AppRoutes.loans),              // CMD
-    // _DrawerItem(label: 'Repayment Schedule', icon: Icons.event_note_outlined, route: AppRoutes.repayment),     // CMD
+    _DrawerItem(label: 'My Loans', icon: Icons.account_balance_outlined, route: AppRoutes.loans),              // CMD
+    _DrawerItem(label: 'Repayment Schedule', icon: Icons.event_note_outlined, route: AppRoutes.repayment),     // CMD
     _DrawerItem(label: 'My Funds', icon: Icons.account_balance_wallet_outlined, route: AppRoutes.funds),
     _DrawerItem(label: 'My Chits', icon: Icons.groups_2_outlined, route: AppRoutes.chitGroups),
   ]),
@@ -102,7 +103,16 @@ const List<_DrawerSection> _customerSections = [
 
 class AppDrawer extends StatelessWidget {
   final String currentRoute;
-  const AppDrawer({super.key, required this.currentRoute});
+
+  /// True when shown as the permanent sidebar on wide screens rather than as
+  /// a slide-out drawer: there is then no drawer to close before moving on.
+  final bool embedded;
+
+  const AppDrawer({
+    super.key,
+    required this.currentRoute,
+    this.embedded = false,
+  });
 
   List<_DrawerSection> _sectionsForRole(UserRole role) {
     switch (role) {
@@ -126,6 +136,14 @@ class AppDrawer extends StatelessWidget {
     return Drawer(
       backgroundColor: scheme.surface, // Clean solid background
       elevation: 0,
+      // As a sidebar it is part of the page frame: square, fixed width, with
+      // a hairline against the page instead of a floating rounded edge.
+      width: embedded ? Responsive.sidebarWidth : null,
+      shape: embedded
+          ? Border(
+              right: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.5)))
+          : null,
       child: SafeArea(
         child: Column(
           children: [
@@ -195,13 +213,14 @@ class AppDrawer extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(
-                      icon: Icon(Icons.close_rounded, color: scheme.onSurfaceVariant),
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: IconButton.styleFrom(
-                        backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                    if (!embedded)
+                      IconButton(
+                        icon: Icon(Icons.close_rounded, color: scheme.onSurfaceVariant),
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: IconButton.styleFrom(
+                          backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -209,13 +228,16 @@ class AppDrawer extends StatelessWidget {
             
             // --- MENU ITEMS ---
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(top: 8, bottom: 20),
-                physics: const BouncingScrollPhysics(), // Smoother scrolling feel
-                children: [
-                  for (final section in sections)
-                    _buildSection(context, section, user.role),
-                ],
+              child: _RememberedScroll(
+                builder: (controller) => ListView(
+                  controller: controller,
+                  padding: const EdgeInsets.only(top: 8, bottom: 20),
+                  physics: const BouncingScrollPhysics(), // Smoother scrolling feel
+                  children: [
+                    for (final section in sections)
+                      _buildSection(context, section, user.role),
+                  ],
+                ),
               ),
             ),
 
@@ -353,7 +375,8 @@ class AppDrawer extends StatelessWidget {
             highlightColor: activeColor.withValues(alpha: 0.05),
             splashColor: activeColor.withValues(alpha: 0.1),
             onTap: () {
-              Navigator.of(context).pop();
+              // A slide-out drawer closes first; the sidebar just stays.
+              if (!embedded) Navigator.of(context).pop();
               if (!selected) {
                 Navigator.of(context).pushReplacementNamed(item.route);
               }
@@ -392,4 +415,32 @@ class AppDrawer extends StatelessWidget {
       ),
     );
   }
+}
+/// Gives the menu list a scroll controller that starts where the last menu
+/// was left. Each page builds its own drawer, so without this the sidebar
+/// would jump back to the top on every page change.
+class _RememberedScroll extends StatefulWidget {
+  const _RememberedScroll({required this.builder});
+
+  final Widget Function(ScrollController controller) builder;
+
+  @override
+  State<_RememberedScroll> createState() => _RememberedScrollState();
+}
+
+class _RememberedScrollState extends State<_RememberedScroll> {
+  static double _lastOffset = 0;
+
+  late final ScrollController _controller =
+      ScrollController(initialScrollOffset: _lastOffset)
+        ..addListener(() => _lastOffset = _controller.offset);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_controller);
 }

@@ -2,21 +2,31 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'responsive.dart';
+
 /// FinCollect design tokens — RR Groups palette.
 /// Gold-on-navy fintech identity: metallic gold accent, crest-navy ink.
 class AppColors {
   AppColors._();
 
   // ---------------------------------------------------------------------
+  // TYPOGRAPHY — font families, weights, sizes, line heights
+  // ---------------------------------------------------------------------
+  static const String fontFamily = 'PlusJakartaSans';
+  static const String headingFont = 'PlusJakartaSans';
+  static const String subtitleFont = 'Inter';
+
+  // ---------------------------------------------------------------------
   // BRAND — GOLD RAMP (buttons, active nav, accents, highlights)
   // ---------------------------------------------------------------------
+    static  const goldColor = Color(0xFFC59B27);
   static const Color gold50 = Color(0xFFFDF8EC);
   static const Color gold100 = Color(0xFFFAEDC4);
   static const Color gold200 = Color(0xFFF3DA88);
   static const Color gold300 = Color(0xFFEAC765);
   static const Color gold400 = Color(0xFFDCAA3C);
   static const Color gold500 = Color(0xFFC3901F);
-  static const Color gold600 = Color(0xFFA87615); // brand-600 · signature
+  static const Color gold600 = Color(0xFFA87615); 
   static const Color gold700 = Color(0xFF8A5F13);
   static const Color gold800 = Color(0xFF6B4A12);
   static const Color gold900 = Color(0xFF4A3306);
@@ -80,13 +90,41 @@ class AppColors {
   static const Color kTextOnDarkMuted = ink300;
 }
 
+/// Shortcuts to the current theme's colours, so widgets pick them from
+/// [AppTheme.light] / [AppTheme.dark] instead of hard-coding their own.
+extension AppThemeColors on BuildContext {
+  ThemeData get _theme => Theme.of(this);
+
+  bool get isDarkMode => _theme.brightness == Brightness.dark;
+
+  /// Body text colour.
+  Color get textStrong =>
+      _theme.textTheme.bodyLarge?.color ?? _theme.colorScheme.onSurface;
+
+  /// Muted text and icon colour.
+  Color get textSubtle =>
+      _theme.textTheme.bodySmall?.color ?? _theme.colorScheme.onSurfaceVariant;
+
+  /// Thin borders and dividers.
+  Color get hairline => _theme.dividerTheme.color ?? _theme.dividerColor;
+
+  /// Light fill for chips, hovers and secondary buttons.
+  Color get subtleFill => _theme.scaffoldBackgroundColor;
+
+  /// Brand accent (gold) and the colour drawn on top of it.
+  Color get accent => _theme.colorScheme.primary;
+  Color get onAccent => _theme.colorScheme.onPrimary;
+
+  /// Soft accent tint for selected rows and highlight boxes.
+  Color get accentTint =>
+      _theme.colorScheme.primary.withValues(alpha: isDarkMode ? 0.22 : 0.12);
+}
+
 class AppTheme {
   AppTheme._();
 
-  // Plus Jakarta Sans → Inter → system-ui fallback stack.
-  // Add the `google_fonts` package (or bundle the font in pubspec.yaml)
-  // and swap `fontFamily` for GoogleFonts.plusJakartaSans().fontFamily
-  // if you want it pulled automatically instead of bundling.
+  // Plus Jakarta Sans → Inter → system-ui fallback stack. Both fonts are
+  // bundled in pubspec.yaml (assets/fonts/).
   static const String fontFamily = 'PlusJakartaSans';
   static const List<String> fontFamilyFallback = ['Inter', 'system-ui'];
 
@@ -123,11 +161,28 @@ class AppTheme {
     );
   }
 
+  /// On the web and desktop, pages cross-fade so the sidebar and top bar —
+  /// the same on both pages — stay still and only the page changes. Phones
+  /// keep their platform's usual transitions.
+  static PageTransitionsTheme get _pageTransitions {
+    if (!Responsive.fadesBetweenPages) return const PageTransitionsTheme();
+    const fade = FadeThroughPageTransitionsBuilder();
+    return const PageTransitionsTheme(builders: {
+      TargetPlatform.android: fade,
+      TargetPlatform.iOS: fade,
+      TargetPlatform.macOS: fade,
+      TargetPlatform.windows: fade,
+      TargetPlatform.linux: fade,
+      TargetPlatform.fuchsia: fade,
+    });
+  }
+
   static ThemeData get light {
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: AppColors.kBackground,
       fontFamily: fontFamily,
+      pageTransitionsTheme: _pageTransitions,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.kGold,
         primary: AppColors.kGold,
@@ -183,6 +238,21 @@ class AppTheme {
         ),
       ),
       dividerTheme: const DividerThemeData(color: AppColors.kBorder, thickness: 1),
+      // Glass cards and tables, matching lib/theme/glass.dart.
+      cardTheme: CardThemeData(
+        color: Colors.white.withValues(alpha: 0.55),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+              color: Colors.white.withValues(alpha: 0.65), width: 1.2),
+          borderRadius: BorderRadius.circular(24),
+        ),
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor:
+            WidgetStatePropertyAll(Colors.white.withValues(alpha: 0.35)),
+      ),
     );
   }
 
@@ -192,6 +262,7 @@ class AppTheme {
       brightness: Brightness.dark,
       scaffoldBackgroundColor: AppColors.ink950,
       fontFamily: fontFamily,
+      pageTransitionsTheme: _pageTransitions,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.kGold,
         primary: AppColors.kGold,
@@ -238,6 +309,21 @@ class AppTheme {
         ),
       ),
       dividerTheme: const DividerThemeData(color: AppColors.kPanelDarkBorder, thickness: 1),
+      // Glass cards and tables, matching lib/theme/glass.dart.
+      cardTheme: CardThemeData(
+        color: AppColors.ink900.withValues(alpha: 0.55),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(
+              color: Colors.white.withValues(alpha: 0.12), width: 1.2),
+          borderRadius: BorderRadius.circular(24),
+        ),
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor:
+            WidgetStatePropertyAll(Colors.white.withValues(alpha: 0.04)),
+      ),
     );
   }
 }

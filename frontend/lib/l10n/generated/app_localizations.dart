@@ -109,7 +109,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeMessage.
   ///
   /// In en, this message translates to:
-  /// **'Welcome to FinCollect'**
+  /// **'Welcome to RR Groups'**
   String get welcomeMessage;
 
   /// No description provided for @loans.
@@ -1699,7 +1699,7 @@ abstract class AppLocalizations {
   /// No description provided for @loansInterestOnlyScheduleNote.
   ///
   /// In en, this message translates to:
-  /// **'This is an interest-only loan. Principal repayment is flexible and isn\'t reflected in the schedule below.'**
+  /// **'The first month\'s interest is deducted at disbursement. The last instalment is the principal, which can be paid in parts at any time.'**
   String get loansInterestOnlyScheduleNote;
 
   /// No description provided for @loansCustomerRequiredTitle.
@@ -2049,6 +2049,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Over {count} months'**
   String loansSummaryTenureMonths(int count);
+
+  /// No description provided for @loansSummaryFirstMonthDeducted.
+  ///
+  /// In en, this message translates to:
+  /// **'First month, deducted upfront'**
+  String get loansSummaryFirstMonthDeducted;
+
+  /// No description provided for @loansSummaryPrincipalInParts.
+  ///
+  /// In en, this message translates to:
+  /// **'Principal — pay in parts anytime'**
+  String get loansSummaryPrincipalInParts;
+
+  /// No description provided for @loansSummaryPrincipalPlusMonthsInterest.
+  ///
+  /// In en, this message translates to:
+  /// **'{principal} + {count, plural, =1{1 month\'s} other{{count} months\'}} interest'**
+  String loansSummaryPrincipalPlusMonthsInterest(String principal, int count);
 
   /// No description provided for @loansSummaryWeeklyInstallment.
   ///
@@ -7454,6 +7472,414 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Paid'**
   String get custDashStatusPaid;
+
+  /// Selects every customer currently shown in the recipient picker
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get pickerSelectAll;
+
+  /// Clears all selected recipients in the recipient picker
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get pickerClear;
+
+  /// No description provided for @paymentRemindersOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment reminders turned on'**
+  String get paymentRemindersOn;
+
+  /// No description provided for @paymentRemindersOnMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'Customers will receive due-date reminders.'**
+  String get paymentRemindersOnMsg;
+
+  /// No description provided for @paymentRemindersOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment reminders turned off'**
+  String get paymentRemindersOff;
+
+  /// No description provided for @paymentRemindersOffMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic due-date reminders are paused.'**
+  String get paymentRemindersOffMsg;
+
+  /// No description provided for @groupUpdatesOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Group updates turned on'**
+  String get groupUpdatesOn;
+
+  /// No description provided for @groupUpdatesOnMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'Members will be notified of auctions and payments.'**
+  String get groupUpdatesOnMsg;
+
+  /// No description provided for @groupUpdatesOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Group updates turned off'**
+  String get groupUpdatesOff;
+
+  /// No description provided for @groupUpdatesOffMsg.
+  ///
+  /// In en, this message translates to:
+  /// **'Group auction and payment alerts are paused.'**
+  String get groupUpdatesOffMsg;
+
+  /// No description provided for @notificationSettingFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t update setting'**
+  String get notificationSettingFailed;
+
+  /// No description provided for @phCustomersEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Directory'**
+  String get phCustomersEyebrow;
+
+  /// No description provided for @phCustomersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer Directory'**
+  String get phCustomersTitle;
+
+  /// No description provided for @phCustomersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage customer profiles and loan accounts.'**
+  String get phCustomersSubtitle;
+
+  /// No description provided for @phLoansEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Portfolio'**
+  String get phLoansEyebrow;
+
+  /// No description provided for @phLoansTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Loan Management'**
+  String get phLoansTitle;
+
+  /// No description provided for @phRepaymentEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule'**
+  String get phRepaymentEyebrow;
+
+  /// No description provided for @phRepaymentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment Overview'**
+  String get phRepaymentTitle;
+
+  /// No description provided for @phRepaymentNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment'**
+  String get phRepaymentNav;
+
+  /// No description provided for @phCollectionsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments'**
+  String get phCollectionsEyebrow;
+
+  /// No description provided for @phCollectionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection Tracking'**
+  String get phCollectionsTitle;
+
+  /// No description provided for @phMyRouteEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'My Route'**
+  String get phMyRouteEyebrow;
+
+  /// No description provided for @phMyCollectionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s Collections'**
+  String get phMyCollectionsTitle;
+
+  /// No description provided for @phProfileEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get phProfileEyebrow;
+
+  /// No description provided for @phProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'My Account'**
+  String get phProfileTitle;
+
+  /// No description provided for @phProfileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your account details and security'**
+  String get phProfileSubtitle;
+
+  /// No description provided for @phSettingsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Account Center'**
+  String get phSettingsEyebrow;
+
+  /// No description provided for @phSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get phSettingsTitle;
+
+  /// No description provided for @phSettingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile, notifications, language and help'**
+  String get phSettingsSubtitle;
+
+  /// No description provided for @phChitGroupsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings'**
+  String get phChitGroupsEyebrow;
+
+  /// No description provided for @phChitGroupsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Chit Group Management'**
+  String get phChitGroupsTitle;
+
+  /// No description provided for @phFundsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposits'**
+  String get phFundsEyebrow;
+
+  /// No description provided for @phFundsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Savings Funds'**
+  String get phFundsTitle;
+
+  /// No description provided for @phNotificationsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts'**
+  String get phNotificationsEyebrow;
+
+  /// No description provided for @phNotificationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity & Reminders'**
+  String get phNotificationsTitle;
+
+  /// No description provided for @phOverdueEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery'**
+  String get phOverdueEyebrow;
+
+  /// No description provided for @phOverdueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Overdue Follow-ups'**
+  String get phOverdueTitle;
+
+  /// No description provided for @phReportsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Performance'**
+  String get phReportsEyebrow;
+
+  /// No description provided for @phReportsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Business Insights'**
+  String get phReportsTitle;
+
+  /// No description provided for @phRecycleBinEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get phRecycleBinEyebrow;
+
+  /// No description provided for @phRecycleBinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted Records'**
+  String get phRecycleBinTitle;
+
+  /// No description provided for @phHandoverEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash Desk'**
+  String get phHandoverEyebrow;
+
+  /// No description provided for @phHandoverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash Settlement'**
+  String get phHandoverTitle;
+
+  /// No description provided for @phAgentsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Field Team'**
+  String get phAgentsEyebrow;
+
+  /// No description provided for @phAgentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection Agents'**
+  String get phAgentsTitle;
+
+  /// No description provided for @phUsersEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Administration'**
+  String get phUsersEyebrow;
+
+  /// No description provided for @phUsersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Roles & Access'**
+  String get phUsersTitle;
+
+  /// No description provided for @phAccountBookEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Ledger'**
+  String get phAccountBookEyebrow;
+
+  /// No description provided for @phAccountBookTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash & Lending Ledger'**
+  String get phAccountBookTitle;
+
+  /// No description provided for @phPaymentHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment Records'**
+  String get phPaymentHistoryTitle;
+
+  /// No description provided for @phRouteEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Field Route'**
+  String get phRouteEyebrow;
+
+  /// No description provided for @phRouteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Collection Stops'**
+  String get phRouteTitle;
+
+  /// No description provided for @phAgentMapEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Tracking'**
+  String get phAgentMapEyebrow;
+
+  /// No description provided for @phAgentMapTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents in the Field'**
+  String get phAgentMapTitle;
+
+  /// No description provided for @phPromotionsNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Promotions'**
+  String get phPromotionsNav;
+
+  /// No description provided for @phPromotionsEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Marketing'**
+  String get phPromotionsEyebrow;
+
+  /// No description provided for @phPromotionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Website Banners'**
+  String get phPromotionsTitle;
+
+  /// No description provided for @phPromotionsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload new posters, choose the live popup and track banner history.'**
+  String get phPromotionsSubtitle;
+
+  /// No description provided for @phOffersNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest Offers'**
+  String get phOffersNav;
+
+  /// No description provided for @phOffersEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Offers'**
+  String get phOffersEyebrow;
+
+  /// No description provided for @phOffersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Promotions'**
+  String get phOffersTitle;
+
+  /// No description provided for @phOffersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The latest offers from RR Groups.'**
+  String get phOffersSubtitle;
+
+  /// No description provided for @phHelpEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Help Center'**
+  String get phHelpEyebrow;
+
+  /// No description provided for @phSupportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re Here to Help'**
+  String get phSupportTitle;
+
+  /// No description provided for @phSupportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Call, email or message our support team'**
+  String get phSupportSubtitle;
+
+  /// No description provided for @phFaqTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Frequently Asked Questions'**
+  String get phFaqTitle;
+
+  /// No description provided for @phFaqSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick answers about loans, payments and your account'**
+  String get phFaqSubtitle;
+
+  /// No description provided for @phCloseLoanEyebrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Early Settlement'**
+  String get phCloseLoanEyebrow;
 }
 
 class _AppLocalizationsDelegate

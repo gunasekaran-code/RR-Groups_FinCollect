@@ -12,7 +12,7 @@ class AppLocalizationsTa extends AppLocalizations {
   String get appTitle => 'RR Groups';
 
   @override
-  String get welcomeMessage => 'FinCollect-க்கு நல்வரவு';
+  String get welcomeMessage => 'RR Groups-க்கு நல்வரவு';
 
   @override
   String get loans => 'கடன்கள்';
@@ -905,7 +905,7 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get loansInterestOnlyScheduleNote =>
-      'இது வட்டி மட்டும் செலுத்த வேண்டிய கடன். அசல் தொகை திருப்பிச் செலுத்துதல் நெகிழ்வானது மற்றும் கீழேயுள்ள அட்டவணையில் பிரதிபலிக்கவில்லை.';
+      'முதல் மாத வட்டி கடன் வழங்கும்போதே கழிக்கப்படுகிறது. கடைசி தவணை அசல் தொகை — அதை எந்நேரமும் பகுதி பகுதியாகச் செலுத்தலாம்.';
 
   @override
   String get loansCustomerRequiredTitle => 'வாடிக்கையாளர் தேவை';
@@ -1100,6 +1100,19 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String loansSummaryTenureMonths(int count) {
     return '$count மாதங்களுக்கு மேல்';
+  }
+
+  @override
+  String get loansSummaryFirstMonthDeducted =>
+      'முதல் மாதம், முன்கூட்டியே கழிக்கப்பட்டது';
+
+  @override
+  String get loansSummaryPrincipalInParts =>
+      'அசல் — எந்நேரமும் பகுதியாகச் செலுத்தலாம்';
+
+  @override
+  String loansSummaryPrincipalPlusMonthsInterest(String principal, int count) {
+    return '$principal + $count மாத வட்டி';
   }
 
   @override
@@ -4172,4 +4185,218 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get custDashStatusPaid => 'செலுத்தப்பட்டது';
+
+  @override
+  String get pickerSelectAll => 'அனைத்தையும் தேர்வு செய்';
+
+  @override
+  String get pickerClear => 'அழி';
+
+  @override
+  String get paymentRemindersOn => 'கட்டண நினைவூட்டல்கள் இயக்கப்பட்டன';
+
+  @override
+  String get paymentRemindersOnMsg =>
+      'வாடிக்கையாளர்களுக்கு நிலுவைத் தேதி நினைவூட்டல்கள் அனுப்பப்படும்.';
+
+  @override
+  String get paymentRemindersOff => 'கட்டண நினைவூட்டல்கள் முடக்கப்பட்டன';
+
+  @override
+  String get paymentRemindersOffMsg =>
+      'தானியங்கி நிலுவைத் தேதி நினைவூட்டல்கள் நிறுத்தப்பட்டுள்ளன.';
+
+  @override
+  String get groupUpdatesOn => 'குழு புதுப்பிப்புகள் இயக்கப்பட்டன';
+
+  @override
+  String get groupUpdatesOnMsg =>
+      'ஏலம் மற்றும் கட்டணங்கள் குறித்து உறுப்பினர்களுக்கு அறிவிக்கப்படும்.';
+
+  @override
+  String get groupUpdatesOff => 'குழு புதுப்பிப்புகள் முடக்கப்பட்டன';
+
+  @override
+  String get groupUpdatesOffMsg =>
+      'குழு ஏலம் மற்றும் கட்டண எச்சரிக்கைகள் நிறுத்தப்பட்டுள்ளன.';
+
+  @override
+  String get notificationSettingFailed => 'அமைப்பைப் புதுப்பிக்க முடியவில்லை';
+
+  @override
+  String get phCustomersEyebrow => 'அடைவு';
+
+  @override
+  String get phCustomersTitle => 'வாடிக்கையாளர் அடைவு';
+
+  @override
+  String get phCustomersSubtitle =>
+      'வாடிக்கையாளர் விவரங்கள் மற்றும் கடன் கணக்குகளை நிர்வகிக்கவும்.';
+
+  @override
+  String get phLoansEyebrow => 'போர்ட்ஃபோலியோ';
+
+  @override
+  String get phLoansTitle => 'கடன் மேலாண்மை';
+
+  @override
+  String get phRepaymentEyebrow => 'அட்டவணை';
+
+  @override
+  String get phRepaymentTitle => 'திருப்பிச் செலுத்துதல் மேலோட்டம்';
+
+  @override
+  String get phRepaymentNav => 'திருப்பிச் செலுத்துதல்';
+
+  @override
+  String get phCollectionsEyebrow => 'கட்டணங்கள்';
+
+  @override
+  String get phCollectionsTitle => 'வசூல் கண்காணிப்பு';
+
+  @override
+  String get phMyRouteEyebrow => 'எனது வழித்தடம்';
+
+  @override
+  String get phMyCollectionsTitle => 'இன்றைய வசூல்';
+
+  @override
+  String get phProfileEyebrow => 'கணக்கு';
+
+  @override
+  String get phProfileTitle => 'எனது கணக்கு';
+
+  @override
+  String get phProfileSubtitle =>
+      'உங்கள் கணக்கு விவரங்கள் மற்றும் பாதுகாப்பை நிர்வகிக்கவும்';
+
+  @override
+  String get phSettingsEyebrow => 'கணக்கு மையம்';
+
+  @override
+  String get phSettingsTitle => 'விருப்பங்கள்';
+
+  @override
+  String get phSettingsSubtitle =>
+      'உங்கள் சுயவிவரம், அறிவிப்புகள், மொழி மற்றும் உதவி';
+
+  @override
+  String get phChitGroupsEyebrow => 'சேமிப்பு';
+
+  @override
+  String get phChitGroupsTitle => 'சீட்டு குழு மேலாண்மை';
+
+  @override
+  String get phFundsEyebrow => 'வைப்புகள்';
+
+  @override
+  String get phFundsTitle => 'சேமிப்பு நிதிகள்';
+
+  @override
+  String get phNotificationsEyebrow => 'எச்சரிக்கைகள்';
+
+  @override
+  String get phNotificationsTitle => 'செயல்பாடு & நினைவூட்டல்கள்';
+
+  @override
+  String get phOverdueEyebrow => 'மீட்பு';
+
+  @override
+  String get phOverdueTitle => 'நிலுவை பின்தொடர்தல்';
+
+  @override
+  String get phReportsEyebrow => 'செயல்திறன்';
+
+  @override
+  String get phReportsTitle => 'வணிக நுண்ணறிவு';
+
+  @override
+  String get phRecycleBinEyebrow => 'காப்பகம்';
+
+  @override
+  String get phRecycleBinTitle => 'நீக்கப்பட்ட பதிவுகள்';
+
+  @override
+  String get phHandoverEyebrow => 'பண மேசை';
+
+  @override
+  String get phHandoverTitle => 'பணத் தீர்வு';
+
+  @override
+  String get phAgentsEyebrow => 'களக் குழு';
+
+  @override
+  String get phAgentsTitle => 'வசூல் முகவர்கள்';
+
+  @override
+  String get phUsersEyebrow => 'நிர்வாகம்';
+
+  @override
+  String get phUsersTitle => 'பங்குகள் & அணுகல்';
+
+  @override
+  String get phAccountBookEyebrow => 'பேரேடு';
+
+  @override
+  String get phAccountBookTitle => 'பணம் & கடன் பேரேடு';
+
+  @override
+  String get phPaymentHistoryTitle => 'கட்டணப் பதிவுகள்';
+
+  @override
+  String get phRouteEyebrow => 'கள வழித்தடம்';
+
+  @override
+  String get phRouteTitle => 'வசூல் நிறுத்தங்கள்';
+
+  @override
+  String get phAgentMapEyebrow => 'நேரலை கண்காணிப்பு';
+
+  @override
+  String get phAgentMapTitle => 'களத்தில் முகவர்கள்';
+
+  @override
+  String get phPromotionsNav => 'விளம்பரங்கள்';
+
+  @override
+  String get phPromotionsEyebrow => 'சந்தைப்படுத்தல்';
+
+  @override
+  String get phPromotionsTitle => 'இணையதள பேனர்கள்';
+
+  @override
+  String get phPromotionsSubtitle =>
+      'புதிய போஸ்டர்களைப் பதிவேற்றவும், நேரலை பாப்அப்பைத் தேர்ந்தெடுக்கவும், பேனர் வரலாற்றைக் கண்காணிக்கவும்.';
+
+  @override
+  String get phOffersNav => 'சமீபத்திய சலுகைகள்';
+
+  @override
+  String get phOffersEyebrow => 'சலுகைகள்';
+
+  @override
+  String get phOffersTitle => 'தற்போதைய விளம்பரங்கள்';
+
+  @override
+  String get phOffersSubtitle => 'RR Groups வழங்கும் சமீபத்திய சலுகைகள்.';
+
+  @override
+  String get phHelpEyebrow => 'உதவி மையம்';
+
+  @override
+  String get phSupportTitle => 'உதவ நாங்கள் இருக்கிறோம்';
+
+  @override
+  String get phSupportSubtitle =>
+      'எங்கள் உதவிக் குழுவை அழைக்கவும், மின்னஞ்சல் அல்லது செய்தி அனுப்பவும்';
+
+  @override
+  String get phFaqTitle => 'அடிக்கடி கேட்கப்படும் கேள்விகள்';
+
+  @override
+  String get phFaqSubtitle =>
+      'கடன்கள், கட்டணங்கள் மற்றும் உங்கள் கணக்கு பற்றிய விரைவான பதில்கள்';
+
+  @override
+  String get phCloseLoanEyebrow => 'முன்கூட்டிய தீர்வு';
 }

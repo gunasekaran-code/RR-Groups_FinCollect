@@ -8,10 +8,14 @@ import '../../theme/app_theme.dart';
 import '../../theme/glass_toast.dart';
 // Imported for future/shared styling context
 import '../../widgets/app_shell.dart';
+import '../../widgets/app_heading.dart';
 import '../../widgets/app_upload.dart';
 import '../../widgets/status_badge.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_dropdown.dart';
 
 class UserManagementScreen extends StatefulWidget {
   const UserManagementScreen({super.key});
@@ -360,21 +364,17 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const SizedBox(height: 6),
-            Text(l10n.userManagementSubtitle,
-                style: const TextStyle(fontSize: 13, color: AppColors.kTextMuted)),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                SizedBox(
-                  width: 150,
-                  child: ElevatedButton.icon(
-                    onPressed: () => _showAddUserDialog(),
-                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
-                    label: Text(l10n.addUser),
-                  ),
+            AppHeading(
+              eyebrow: l10n.phUsersEyebrow,
+              title: l10n.phUsersTitle,
+              subtitle: l10n.userManagementSubtitle,
+              bottomSpacing: 0,
+              actions: [
+                ElevatedButton.icon(
+                  onPressed: () => _showAddUserDialog(),
+                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                  label: Text(l10n.addUser),
                 ),
-                const Spacer(),
                 if (_loading)
                   const SizedBox(
                     width: 18,
@@ -417,10 +417,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                  color: AppColors.kSurface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.kBorder)),
+              decoration: AppGlass.decoration(context, radius: 14),
               child: Column(
                 children: [
                   TextField(
@@ -431,9 +428,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         prefixIcon: const Icon(Icons.search, size: 20)),
                   ),
                   const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: _roleFilter,
-                    decoration: const InputDecoration(),
+                  AppDropdown<String>(
+                    value: _roleFilter,
                     items: {
                       'all': l10n.roleAll,
                       'admin': l10n.roleAdmin,
@@ -441,10 +437,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                       'customer': l10n.roleCustomer,
                     }
                         .entries
-                        .map((e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value,
-                                style: const TextStyle(fontSize: 13))))
+                        .map((e) =>
+                            DropdownMenuItem(value: e.key, child: Text(e.value)))
                         .toList(),
                     onChanged: (v) =>
                         setState(() => _roleFilter = v ?? _roleFilter),
@@ -456,7 +450,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             if (_loading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(child: AppLoader()),
               )
             else if (_loadError != null)
               _ErrorState(message: _loadError!, onRetry: _loadUsers)
@@ -473,8 +467,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: DataTable(
-                    headingRowColor:
-                        WidgetStateProperty.all(AppColors.kSurface),
+                    headingRowColor: WidgetStateProperty.all(
+                        AppGlass.subtleFill(context)),
                     columnSpacing: 24,
                     columns: [
                       DataColumn(
@@ -565,11 +559,7 @@ class _ErrorState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 14),
       child: Column(
         children: [
           const Icon(Icons.error_outline, color: AppColors.kDanger, size: 28),
@@ -819,32 +809,22 @@ class _AddUserDialogContentState extends State<_AddUserDialogContent> {
                     LayoutBuilder(builder: (ctx, constraints) {
                       final narrow = constraints.maxWidth < 340;
 
-                      final roleDropdown = DropdownButtonFormField<String>(
-                        initialValue: _role,
-                        decoration: _dropdownDecoration(),
+                      final roleDropdown = AppDropdown<String>(
+                        value: _role,
                         items: _roleOptions(l10n)
                             .entries
                             .map((e) => DropdownMenuItem(
-                                value: e.key,
-                                child: Text(e.value,
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        color: AppColors.kTextDark))))
+                                value: e.key, child: Text(e.value)))
                             .toList(),
                         onChanged: (v) => setState(() => _role = v ?? _role),
                       );
 
-                      final statusDropdown = DropdownButtonFormField<String>(
-                        initialValue: _status,
-                        decoration: _dropdownDecoration(),
+                      final statusDropdown = AppDropdown<String>(
+                        value: _status,
                         items: _statusOptions(l10n)
                             .entries
                             .map((e) => DropdownMenuItem(
-                                value: e.key,
-                                child: Text(e.value,
-                                    style: const TextStyle(
-                                        fontSize: 13,
-                                        color: AppColors.kTextDark))))
+                                value: e.key, child: Text(e.value)))
                             .toList(),
                         onChanged: (v) =>
                             setState(() => _status = v ?? _status),
@@ -984,19 +964,6 @@ class _AddUserDialogContentState extends State<_AddUserDialogContent> {
     );
   }
 
-  InputDecoration _dropdownDecoration() {
-    return InputDecoration(
-      filled: true,
-      fillColor: Colors.grey.shade100,
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
-    );
-  }
-
   Widget _buildField(TextEditingController ctrl, String hint,
       {TextInputType? keyboardType, bool obscure = false}) {
     return TextField(
@@ -1041,11 +1008,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16.0),
-        border: Border.all(color: Colors.grey.shade200, width: 1.0),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1087,11 +1050,7 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 14),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: child,
     );

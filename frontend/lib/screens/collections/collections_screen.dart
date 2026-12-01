@@ -3,7 +3,6 @@ import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
 import '../../theme/confirm_dialog.dart';
-import '../../widgets/page_header.dart';
 import '../../theme/glass_toast.dart';
 import '../../services/collection_api_service.dart';
 import '../../services/loan_service.dart';
@@ -24,6 +23,11 @@ import '../loans/loans_screen.dart'
         collectionTypeOptionKey;
 import '../../widgets/collect_payment_sheet.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_date&time.dart';
+import '../../widgets/app_dropdown.dart';
+import '../../widgets/app_heading.dart';
 
 /// Maps an internal period-filter key to its localized chip label. Internal
 /// keys ('Today', 'This Week', 'This Month', 'All') stay English-constant
@@ -805,11 +809,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       padding: EdgeInsets.symmetric(horizontal: isNarrow ? 20 : 24),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -993,11 +993,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       padding: EdgeInsets.symmetric(horizontal: isNarrow ? 20 : 24),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1069,82 +1065,93 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    return AppShell(
-      currentRoute: AppRoutes.collections,
-      title: l10n.collectionsTitle,
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _loadError != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(l10n.collectionsLoadFailedTitle,
-                          style: TextStyle(color: scheme.error)),
-                      const SizedBox(height: 8),
-                      Text(_loadError!,
-                          style: TextStyle(color: scheme.onSurfaceVariant)),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: _loadCollections,
-                        child: Text(l10n.retry),
-                      ),
-                    ],
-                  ),
-                )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isNarrow = constraints.maxWidth < 700;
-                    return RefreshIndicator(
-                      onRefresh: _loadCollections,
-                      child: SingleChildScrollView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            PageHeader(
-                              title: l10n.collectionsTitle,
-                              subtitle: l10n.collectionsSubtitle,
-                              actions: [
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: SizedBox(
-                                    width: 160,
-                                    child: ElevatedButton.icon(
-                                      onPressed: _showAddCollectionDialog,
-                                      icon: const Icon(Icons.add),
-                                      label: Text(l10n.collectionsAddButton),
-                                      style: ElevatedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            _buildStatCards(isNarrow, l10n),
-                            const SizedBox(height: 16),
-                            _buildToCollectToday(isNarrow),
-                            const SizedBox(height: 16),
-                            _buildTodaysCollections(isNarrow),
-                            const SizedBox(height: 16),
-                            _buildSearchAndFilters(l10n),
-                            const SizedBox(height: 8),
-                            _buildCollectionsTable(isNarrow, l10n),
-                            const SizedBox(height: 16),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+@override
+Widget build(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  final l10n = AppLocalizations.of(context);
+  return AppShell(
+    currentRoute: AppRoutes.collections,
+    title: l10n.collectionsTitle,
+    body: _isLoading
+        ? const Center(child: AppLoader())
+        : _loadError != null
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l10n.collectionsLoadFailedTitle,
+                        style: TextStyle(color: scheme.error)),
+                    const SizedBox(height: 8),
+                    Text(_loadError!,
+                        style: TextStyle(color: scheme.onSurfaceVariant)),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: _loadCollections,
+                      child: Text(l10n.retry),
+                    ),
+                  ],
                 ),
-    );
-  }
+              )
+            : Stack(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isNarrow = constraints.maxWidth < 700;
+                      final hPad = isNarrow ? 20.0 : 24.0;
+                      return RefreshIndicator(
+                        onRefresh: _loadCollections,
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+  padding: EdgeInsets.fromLTRB(
+    isNarrow ? 20 : 24,
+    16,
+    isNarrow ? 20 : 24,
+    0,
+  ),
+  child: AppHeading(
+    eyebrow: l10n.phCollectionsEyebrow,
+    title: l10n.phCollectionsTitle,
+    subtitle: l10n.collectionsSubtitle,
+    bottomSpacing: 16,
+    actions: [
+      SizedBox(
+        width: 160,
+        child: ElevatedButton.icon(
+          onPressed: _showAddCollectionDialog,
+          icon: const Icon(Icons.add),
+          label: Text(l10n.collectionsAddButton),
+          style: ElevatedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+        ),
+      ),
+    ],
+  ),
+),
+                              _buildStatCards(isNarrow, l10n),
+                              const SizedBox(height: 16),
+                              _buildToCollectToday(isNarrow),
+                              const SizedBox(height: 16),
+                              _buildTodaysCollections(isNarrow),
+                              const SizedBox(height: 16),
+                              _buildSearchAndFilters(l10n),
+                              const SizedBox(height: 8),
+                              _buildCollectionsTable(isNarrow, l10n),
+                              const SizedBox(height: 24),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+  );
+}
 
   Widget _buildStatCards(bool isNarrow, AppLocalizations l10n) {
     final cards = [
@@ -1192,11 +1199,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.kSurface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1368,11 +1371,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           ? Container(
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.symmetric(vertical: 40),
-              decoration: BoxDecoration(
-                color: AppColors.kSurface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.kBorder),
-              ),
+              decoration: AppGlass.decoration(context, radius: 16),
               child: Center(
                 child: Text(l10n.collectionsNoneFound,
                     style: const TextStyle(color: AppColors.kTextMuted)),
@@ -1382,12 +1381,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
               children: [
                 Card(
                   margin: const EdgeInsets.only(top: 8),
-                  color: AppColors.kSurface,
+                  color: AppGlass.fill(context),
                   elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    side: const BorderSide(color: AppColors.kBorder),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
+                  shape: AppGlass.cardShape(context, radius: 16),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(16),
                     child: Scrollbar(
@@ -1469,11 +1465,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1807,11 +1799,12 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
   Future<void> _selectCollectionDate() async {
     final current =
         _parseCollectionDate(_dateController.text) ?? DateTime.now();
-    final selected = await showDatePicker(
+    final selected = await AppDateTimePicker.show(
       context: context,
-      initialDate: current,
+      initial: current,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      mode: AppDateTimeMode.date,
     );
     if (selected == null || !mounted) return;
     setState(() {
@@ -1957,11 +1950,7 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
     return Container(
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.gold200),
-      ),
+      decoration: AppGlass.decoration(context, radius: 14, border: Border.all(color: AppColors.gold200)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2072,6 +2061,13 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
     final fullBalance = _fullBalance(loan);
     final overdueDue = _overdueDueAmount(loan);
     final isInterestOnly = collectionTypeOptionKey(loan) == 'Monthly Interest';
+    // The last row of a monthly-interest schedule is the principal itself
+    // (first month's interest was deducted at disbursement), so there is no
+    // interest to fill once that row is next.
+    final unpaid = _unpaidScheduleFor(loan);
+    final nextIsPrincipal = isInterestOnly &&
+        unpaid.isNotEmpty &&
+        unpaid.first.emiAmount >= loan.principalAmount - 0.01;
     final entered = _parseAmount(_amountController.text).toDouble();
     final isPenaltyPayment =
         _paymentPurpose == AgentCollectionApiService.penaltyNote;
@@ -2145,15 +2141,16 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
     }
 
     final presets = [
-      preset(
-        isInterestOnly
-            ? l10n.collectionsPresetFillInterest
-            : l10n.collectionsPresetOneEmi,
-        installment,
-        Icons.bolt,
-        AppColors.kGold,
-        isInterestOnly ? l10n.collectionsPurposeMonthlyInterest : null,
-      ),
+      if (!nextIsPrincipal)
+        preset(
+          isInterestOnly
+              ? l10n.collectionsPresetFillInterest
+              : l10n.collectionsPresetOneEmi,
+          installment,
+          Icons.bolt,
+          AppColors.kGold,
+          isInterestOnly ? l10n.collectionsPurposeMonthlyInterest : null,
+        ),
       if (overdueDue > 0)
         preset(l10n.collectionsPresetPayDue, overdueDue,
             Icons.warning_amber_outlined, AppColors.gold700, null,
@@ -2521,8 +2518,9 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
       currentRoute: AppRoutes.collections,
       title: _isEdit ? l10n.collectionsEditTitle : l10n.collectionsAddButton,
       showBackButton: true,
+      // Transparent so the shell's glass backdrop shows through.
       body: Container(
-        color: Colors.white,
+        color: Colors.transparent,
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -2534,27 +2532,25 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
               const SizedBox(height: 16),
 
               _label(l10n.collectionsLoanNumberLabel),
-              DropdownButtonFormField<String>(
+              AppDropdown<String>(
                 key: ValueKey('loan-$_customerId'),
-                isExpanded: true,
-                initialValue: _loanNumber,
-                icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                    color: AppColors.kTextMuted),
-                decoration: _modernDecoration(
-                  hint: _customerId == null
-                      ? l10n.collectionsSelectCustomerFirstHint
-                      : l10n.collectionsSelectLoanHint,
-                  iconData: Icons.account_balance_wallet_outlined,
-                ),
+                value: _loanNumber,
+                hintText: _customerId == null
+                    ? l10n.collectionsSelectCustomerFirstHint
+                    : l10n.collectionsSelectLoanHint,
+                prefixIcon: Icons.account_balance_wallet_outlined,
                 items: availableLoans
                     .map((loan) => DropdownMenuItem(
                           value: loan.loanNumber,
+                          // One line per option; the full breakdown shows in
+                          // the loan summary once a loan is picked.
                           child: Text(
-                            '${loan.loanNumber} • ${LoanRecord.formatRupees(loan.principalAmount)}\n'
+                            '${loan.loanNumber} • ${LoanRecord.formatRupees(loan.principalAmount)} • '
                             '${friendlyCollectionTypeLabel(loan, l10n)}: ${LoanRecord.formatRupees(loan.emiAmount)} • '
                             '${l10n.collectionsOutstandingAbbrev}: ${loan.formattedOutstandingWithPenalty} '
                             '(${localizedStatusLabel(loan.status, l10n)})',
-                            style: const TextStyle(fontSize: 13, height: 1.4),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ))
                     .toList(),
@@ -2634,12 +2630,8 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _label(l10n.collectionsPaymentMethodLabel),
-                        DropdownButtonFormField<String>(
-                          isExpanded: true,
-                          initialValue: _paymentMethod,
-                          icon: const Icon(Icons.payment_rounded,
-                              size: 20, color: AppColors.kTextMuted),
-                          decoration: _modernDecoration(hint: ''),
+                        AppDropdown<String>(
+                          value: _paymentMethod,
                           items: _paymentMethods
                               .map((m) => DropdownMenuItem(
                                   value: m,
@@ -2675,13 +2667,9 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
               const SizedBox(height: 16),
 
               _label(l10n.collectionsColAgent),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: _agent,
-                icon: const Icon(Icons.person_outline,
-                    color: AppColors.kTextMuted),
-                decoration:
-                    _modernDecoration(hint: l10n.collectionsSelectAgentHint),
+              AppDropdown<String>(
+                value: _agent,
+                hintText: l10n.collectionsSelectAgentHint,
                 items: {
                   ...widget.agents,
                   'Unassigned',

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../theme/app_theme.dart';
 import '../models/agent_collection.dart';
+import 'app_date&time.dart';
+import 'app_dropdown.dart';
 
 const Color kCollectGold = Color(0xFFA9791F);
 const Color kGoldTint = Color(0xFFFBF3E1);
@@ -186,21 +188,12 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
   bool get _canSave => _amount > 0 && !_submitting;
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _collectionDate,
+      initial: _collectionDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-                  primary: kCollectGold,
-                ),
-          ),
-          child: child!,
-        );
-      },
+      mode: AppDateTimeMode.date,
     );
     if (picked != null && mounted) {
       setState(() => _collectionDate = picked);
@@ -679,17 +672,8 @@ class _CollectPaymentSheetState extends State<CollectPaymentSheet> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     _label('PAYMENT METHOD'),
-                                    DropdownButtonFormField<String>(
-                                      isExpanded: true,
-                                      initialValue: _paymentMethod,
-                                      icon: const Icon(
-                                          Icons.keyboard_arrow_down_rounded,
-                                          color: AppColors.kTextMuted),
-                                      decoration: _buildInputDecoration(),
-                                      style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                          color: AppColors.kTextDark),
+                                    AppDropdown<String>(
+                                      value: _paymentMethod,
                                       items: _paymentMethods
                                           .map((m) => DropdownMenuItem(
                                               value: m, child: Text(m)))

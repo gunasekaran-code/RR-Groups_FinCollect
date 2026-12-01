@@ -15,6 +15,11 @@ import '../../services/agent_api_service.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'package:intl/intl.dart';
 import '../../widgets/responsive_stat_grid.dart';
+import '../../theme/glass.dart';
+import '../../widgets/app_loader.dart';
+import '../../widgets/app_heading.dart';
+import '../../widgets/app_date&time.dart';
+import '../../widgets/app_dropdown.dart';
 
 String formatIndianCurrency(double? amount) {
   if (amount == null) return '₹0';
@@ -383,7 +388,7 @@ class _FundsScreenState extends State<FundsScreen> {
       body: RefreshIndicator(
         onRefresh: _loadData,
         child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: AppLoader())
             : _loadError != null
                 ? Center(
                     child: Column(
@@ -499,38 +504,23 @@ class _FundsScreenState extends State<FundsScreen> {
       : _openPayoutDialog(f);
 
   Widget _buildHeader(bool isNarrow, AppLocalizations l10n) {
-    final subtitle = Text(
-      l10n.fundsScreenSubtitle,
-      style: const TextStyle(color: AppColors.kTextMuted, fontSize: 14),
-    );
-    // Creating funds is an admin-only action.
-    final createButton = ElevatedButton.icon(
-      onPressed: _openCreateDialog,
-      icon: const Icon(Icons.add),
-      label: Text(l10n.fundCreateButton,
-          style: const TextStyle(fontWeight: FontWeight.w600)),
-      style: ElevatedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      ),
-    );
-
-    if (isNarrow || !_isAdminView) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          subtitle,
-          if (_isAdminView) ...[
-            const SizedBox(height: 16),
-            createButton,
-          ],
-        ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(child: subtitle),
-        const SizedBox(width: 16),
-        createButton,
+    // Creating is an admin-only action.
+    return AppHeading(
+      eyebrow: l10n.phFundsEyebrow,
+      title: l10n.phFundsTitle,
+      subtitle: l10n.fundsScreenSubtitle,
+      bottomSpacing: 0,
+      actions: [
+        if (_isAdminView)
+          ElevatedButton.icon(
+            onPressed: _openCreateDialog,
+            icon: const Icon(Icons.add),
+            label: Text(l10n.fundCreateButton,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            ),
+          ),
       ],
     );
   }
@@ -593,18 +583,7 @@ class _FundsScreenState extends State<FundsScreen> {
     if (isNarrow) {
       return Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.kBorder),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.ink900.withValues(alpha: 0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: AppGlass.decoration(context, radius: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -824,11 +803,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -948,18 +923,7 @@ class _FundCard extends StatelessWidget {
     final stateActions = _buildStateActions(l10n);
 
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink900.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1320,18 +1284,7 @@ class _FundsTable extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
 
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.kSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.kBorder),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.ink900.withValues(alpha: 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      decoration: AppGlass.decoration(context, radius: 16),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: LayoutBuilder(builder: (context, constraints) {
@@ -1603,18 +1556,12 @@ class _FundFormDialogState extends State<_FundFormDialog> {
       _startDate.year, _startDate.month, _startDate.day + (_weeks * 7));
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _startDate,
+      initial: _startDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context)
-                .colorScheme
-                .copyWith(primary: AppColors.kGold)),
-        child: child!,
-      ),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null) setState(() => _startDate = picked);
   }
@@ -2172,18 +2119,12 @@ class _CollectDialogState extends State<_CollectDialog> {
   ];
 
   Future<void> _pickPaymentDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _paymentDate,
+      initial: _paymentDate,
       firstDate: widget.fund.startDate,
       lastDate: DateTime.now(),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context)
-                .colorScheme
-                .copyWith(primary: AppColors.kGold)),
-        child: child!,
-      ),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null) setState(() => _paymentDate = picked);
   }
@@ -2390,10 +2331,8 @@ class _CollectDialogState extends State<_CollectDialog> {
                         fontWeight: FontWeight.bold,
                         color: AppColors.kTextMuted)),
                 const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: _paymentMethod,
-                  isExpanded: true,
-                  decoration: const InputDecoration(isDense: true),
+                AppDropdown<String>(
+                  value: _paymentMethod,
                   items: _paymentMethods
                       .map((m) => DropdownMenuItem(value: m, child: Text(m)))
                       .toList(),
@@ -2565,18 +2504,12 @@ class _SettleFundDialogState extends State<_SettleFundDialog> {
   double get _newWeeklyAmount => _weeklyPerUnit * _remainingUnits;
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _settlementDate,
+      initial: _settlementDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context)
-                .colorScheme
-                .copyWith(primary: AppColors.kGold)),
-        child: child!,
-      ),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null) setState(() => _settlementDate = picked);
   }
@@ -2960,10 +2893,8 @@ class _SettleFundDialogState extends State<_SettleFundDialog> {
                         fontWeight: FontWeight.bold,
                         color: AppColors.kTextMuted)),
                 const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  initialValue: _paymentMethod,
-                  isExpanded: true,
-                  decoration: const InputDecoration(isDense: true),
+                AppDropdown<String>(
+                  value: _paymentMethod,
                   items: const [
                     'Cash',
                     'UPI',
@@ -3188,11 +3119,12 @@ class _FundPayoutDialogState extends State<_FundPayoutDialog> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await AppDateTimePicker.show(
       context: context,
-      initialDate: _payoutDate,
+      initial: _payoutDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
+      mode: AppDateTimeMode.date,
     );
     if (picked != null) setState(() => _payoutDate = picked);
   }
@@ -3255,7 +3187,7 @@ class _FundPayoutDialogState extends State<_FundPayoutDialog> {
           if (_isLoading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: AppLoader()),
             )
           else if (_loadError != null) ...[
             Text(_loadError!, style: const TextStyle(color: AppColors.kDanger)),
@@ -3335,9 +3267,9 @@ class _FundPayoutDialogState extends State<_FundPayoutDialog> {
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _paymentMethod,
-                    decoration: const InputDecoration(labelText: 'METHOD'),
+                  child: AppDropdown<String>(
+                    value: _paymentMethod,
+                    labelText: 'METHOD',
                     items: const [
                       'Cash',
                       'UPI',
@@ -3737,7 +3669,7 @@ class _PassbookDialogState extends State<_PassbookDialog> {
           if (_isLoading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 40),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: AppLoader()),
             )
           else if (_error != null)
             Padding(
