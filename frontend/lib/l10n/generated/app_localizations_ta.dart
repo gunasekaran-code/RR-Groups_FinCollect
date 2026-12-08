@@ -572,7 +572,15 @@ class AppLocalizationsTa extends AppLocalizations {
 
   @override
   String get dashboardAgentPerformanceSubtitle =>
-      'அறிக்கையிலிருந்து சிறந்த கள முகவர்கள்';
+      'முகவர் வாரியாக வசூல் · இந்த மாதம்';
+
+  @override
+  String get dashboardManageAgents => 'முகவர்களை நிர்வகி';
+
+  @override
+  String dashboardAgentLastMonth(String amount) {
+    return 'கடந்த மாதம் $amount';
+  }
 
   @override
   String get dashboardMonthlyProgress => 'மாத வசூல் முன்னேற்றம்';
@@ -1420,6 +1428,9 @@ class AppLocalizationsTa extends AppLocalizations {
   @override
   String get collectionsSearchHint =>
       'வாடிக்கையாளர், கடன் அல்லது ரசீது எண்ணைத் தேடுங்கள்...';
+
+  @override
+  String get collectionsFilterAllCollectors => 'அனைத்து முகவர்கள் & நிர்வாகி';
 
   @override
   String get collectionsPeriodToday => 'இன்று';

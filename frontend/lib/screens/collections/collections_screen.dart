@@ -205,6 +205,8 @@ class CollectionsScreen extends StatefulWidget {
 class _CollectionsScreenState extends State<CollectionsScreen> {
   String _query = '';
   String _period = 'All';
+  // Collector filter: the name in the Agent column. Empty = everyone.
+  String _collector = '';
   bool _isLoading = true; // NEW
   String? _loadError; // NEW
   bool _showAll = false;
@@ -216,7 +218,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     'All'
   ];
 
-  static final DateTime _today = DateTime.now();
+  // Read fresh each time, so the KPIs roll over at midnight even if the
+  // screen stays open.
+  DateTime get _today => DateTime.now();
   List<Map<String, String>> _collections = [];
   final Map<String, String> _receiptToId = {}; // receipt_number -> id
   List<Customer> _customers = [];
@@ -261,15 +265,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
 
   String _formatAmount(dynamic raw) {
     final value = double.tryParse(raw?.toString() ?? '0') ?? 0;
-    final intValue = value.round();
-    final s = intValue.toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      final posFromEnd = s.length - i;
-      buf.write(s[i]);
-      if (posFromEnd > 3 && (posFromEnd - 3) % 2 == 0) buf.write(',');
-    }
-    return '₹$buf';
+    return _fmt(value.round());
   }
 
   // NOTE: returns internal (English) keys — see [localizedPaymentMethodLabel]
@@ -327,6 +323,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       _receiptToId[receipt] = id;
     }
 
+    final rawCollectionDate = (row['collection_date'] ?? '').toString().trim();
+    final rawCreatedAt = (row['created_at'] ?? '').toString().trim();
+
     return {
       'id': id,
       'customer_id': (row['customer_id'] ?? '').toString(),
@@ -337,7 +336,14 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       'loan_id': (row['loan_id'] ?? '').toString(),
       'loan_type': loanType.isEmpty ? '-' : loanType,
       'amount': _formatAmount(row['collection_amount']),
+      // Exact amount (paise included) for the KPI totals.
+      'amount_value': (row['collection_amount'] ?? '0').toString(),
       'date': _formatApiDate(row['collection_date']),
+      // Date the KPIs group by: the collection date, or the day the row
+      // was created when no collection date was entered (same rule as the
+      // backend reports).
+      'period_date':
+          rawCollectionDate.isNotEmpty ? rawCollectionDate : rawCreatedAt,
       'method': _formatMethod(row['payment_method']),
       'agent': (row['agent_name'] ?? 'Unassigned').toString(),
       'agent_id': (row['agent_id'] ?? '').toString(),
@@ -372,10 +378,16 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         loans.map((loan) => loan.id).toList(),
         forceRefresh: true,
       );
-      final rows = await CollectionApiService.fetchCollections(
-        limit: 200,
-        order: 'collection_date.desc',
+      // A unique sort (id last) keeps page boundaries stable, so no row
+      // is fetched twice or skipped while paging.
+      final fetched = await CollectionApiService.fetchAllCollections(
+        order: 'collection_date.desc,created_at.desc,id.desc',
       );
+      final seenIds = <String>{};
+      final rows = fetched.where((row) {
+        final id = (row['id'] ?? '').toString();
+        return id.isEmpty || seenIds.add(id);
+      }).toList();
       final collectionGroups =
           await AgentCollectionApiService.fetchAllCollectionGroups();
       final openDueRows = await ApiClient.instance.list(
@@ -448,16 +460,22 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
   }
 
   bool _matchesPeriod(Map<String, String> c, String period) {
-    final date = _parseDate(c['date'] ?? '');
-    if (date == null || period == 'All') return true;
+    if (period == 'All') return true;
+    final periodDate = c['period_date'] ?? '';
+    final date =
+        _parseDate(periodDate.isNotEmpty ? periodDate : (c['date'] ?? ''));
+    // A row with no usable date can't belong to Today / Week / Month.
+    if (date == null) return false;
     switch (period) {
       case 'Today':
         return date.year == _today.year &&
             date.month == _today.month &&
             date.day == _today.day;
       case 'This Week':
-        final diff = _today.difference(date).inDays;
-        return diff >= 0 && diff < 7;
+        final day = DateTime(_today.year, _today.month, _today.day);
+        // Calendar week starts on Sunday (Dart weekday: Mon=1 .. Sun=7).
+        final weekStart = day.subtract(Duration(days: day.weekday % 7));
+        return !date.isBefore(weekStart) && !date.isAfter(day);
       case 'This Month':
         return date.year == _today.year && date.month == _today.month;
       default:
@@ -472,30 +490,63 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
             c['loan']!.toLowerCase().contains(q) ||
             c['loan_type']!.toLowerCase().contains(q) ||
             c['receipt']!.toLowerCase().contains(q);
-        return matchesQuery && _matchesPeriod(c, _period);
+        final matchesCollector =
+            _collector.isEmpty || (c['agent'] ?? '').trim() == _collector;
+        return matchesQuery &&
+            matchesCollector &&
+            _matchesPeriod(c, _period);
       }).toList();
 
-  int get _todayTotal => _collections
-      .where((c) => _matchesPeriod(c, 'Today'))
-      .fold(0, (sum, c) => sum + _parseAmount(c['amount']!));
+  /// Dropdown choices: every agent, then anyone else who has collected
+  /// (the admin, e.g. "RR Groups"), as (value, label) pairs.
+  List<({String value, String label})> _collectorOptions(
+      AppLocalizations l10n) {
+    final agentNames = {
+      for (final n in _agentNames)
+        if (n.trim().isNotEmpty) n.trim(),
+    };
+    final others = <String>{};
+    for (final c in _collections) {
+      final name = (c['agent'] ?? '').trim();
+      if (name.isNotEmpty && !agentNames.contains(name)) others.add(name);
+    }
+    final sortedAgents = agentNames.toList()..sort();
+    final sortedOthers = others.toList()..sort();
+    return [
+      for (final n in sortedAgents) (value: n, label: n),
+      for (final n in sortedOthers)
+        (
+          value: n,
+          label: n == 'Unassigned' ? n : '$n (${l10n.roleAdmin})',
+        ),
+    ];
+  }
 
-  int get _weekTotal => _collections
-      .where((c) => _matchesPeriod(c, 'This Week'))
-      .fold(0, (sum, c) => sum + _parseAmount(c['amount']!));
+  /// Exact rupee total for [period], summed before rounding so paise on
+  /// individual rows don't add up to a wrong figure.
+  int _periodTotal(String period) => _collections
+      .where((c) => _matchesPeriod(c, period))
+      .fold<double>(
+          0,
+          (sum, c) =>
+              sum +
+              (double.tryParse(c['amount_value'] ?? '') ??
+                  _parseAmount(c['amount'] ?? '0').toDouble()))
+      .round();
 
-  int get _monthTotal => _collections
-      .where((c) => _matchesPeriod(c, 'This Month'))
-      .fold(0, (sum, c) => sum + _parseAmount(c['amount']!));
+  int get _todayTotal => _periodTotal('Today');
+  int get _weekTotal => _periodTotal('This Week');
+  int get _monthTotal => _periodTotal('This Month');
 
   String _fmt(int value) {
-    final s = value.toString();
+    final s = value.abs().toString();
     final buf = StringBuffer();
     for (int i = 0; i < s.length; i++) {
       final posFromEnd = s.length - i;
       buf.write(s[i]);
-      if (posFromEnd > 3 && (posFromEnd - 3) % 2 == 0) buf.write(',');
+      if (posFromEnd > 3 && posFromEnd.isEven) buf.write(',');
     }
-    return '₹$buf';
+    return '${value < 0 ? '-' : ''}₹$buf';
   }
 
   Map<String, List<LoanRecord>> get _loansByCustomerId {
@@ -1212,10 +1263,51 @@ Widget build(BuildContext context) {
               onChanged: (v) => setState(() => _query = v),
             ),
             const SizedBox(height: 12),
-            _buildPeriodSelector(l10n),
+            LayoutBuilder(builder: (context, constraints) {
+              final period = _buildPeriodSelector(l10n);
+              final collector = _buildCollectorDropdown(l10n);
+              if (constraints.maxWidth < 600) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [period, const SizedBox(height: 12), collector],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: period),
+                  const SizedBox(width: 12),
+                  SizedBox(width: 260, child: collector),
+                ],
+              );
+            }),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildCollectorDropdown(AppLocalizations l10n) {
+    final options = _collectorOptions(l10n);
+    // If the chosen collector disappears after a reload, fall back to all.
+    final value =
+        options.any((o) => o.value == _collector) ? _collector : '';
+    return AppDropdown<String>(
+      value: value,
+      dense: true,
+      prefixIcon: Icons.person_search_outlined,
+      items: [
+        DropdownMenuItem(
+            value: '', child: Text(l10n.collectionsFilterAllCollectors)),
+        for (final o in options)
+          DropdownMenuItem(
+            value: o.value,
+            child: Text(o.label, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) => setState(() {
+        _collector = v ?? '';
+        _showAll = false;
+      }),
     );
   }
 
@@ -1272,6 +1364,8 @@ Widget build(BuildContext context) {
     final table = DataTable(
       dataRowMinHeight: 60,
       dataRowMaxHeight: 70,
+      columnSpacing: 28,
+      horizontalMargin: 20,
       headingTextStyle: const TextStyle(
         color: AppColors.kTextMuted,
         fontWeight: FontWeight.bold,
@@ -1283,7 +1377,11 @@ Widget build(BuildContext context) {
       ),
       dividerThickness: 0,
       columns: [
-        DataColumn(label: Text(l10n.collectionsColCustomer)),
+        DataColumn(
+          label: Text(l10n.collectionsColCustomer),
+          columnWidth: const MaxColumnWidth(
+              IntrinsicColumnWidth(), FlexColumnWidth()),
+        ),
         DataColumn(label: Text(l10n.collectionsColLoanNumber)),
         DataColumn(label: Text(l10n.collectionsColAmount)),
         DataColumn(label: Text(l10n.collectionsColMethod)),
@@ -1308,21 +1406,35 @@ Widget build(BuildContext context) {
                 ),
               ),
               const SizedBox(width: 10),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(c['customer']!,
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  Text(c['receipt']!,
+              Flexible(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      c['customer']!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      c['receipt']!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 12, color: AppColors.kTextMuted)),
-                ],
+                          fontSize: 12, color: AppColors.kTextMuted),
+                    ),
+                  ],
+                ),
               ),
             ],
           )),
-          DataCell(Text(c['loan']!)),
+          DataCell(Text(
+            c['loan']!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          )),
           DataCell(Text(c['amount']!,
               style: const TextStyle(fontWeight: FontWeight.w700))),
           DataCell(
@@ -1343,7 +1455,11 @@ Widget build(BuildContext context) {
             ),
           ),
           DataCell(Text(c['date']!)),
-          DataCell(Text(c['agent']!)),
+          DataCell(Text(
+            c['agent']!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          )),
           DataCell(Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1378,6 +1494,7 @@ Widget build(BuildContext context) {
               ),
             )
           : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Card(
                   margin: const EdgeInsets.only(top: 8),
@@ -1386,21 +1503,27 @@ Widget build(BuildContext context) {
                   shape: AppGlass.cardShape(context, radius: 16),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(16),
-                    child: Scrollbar(
-                      thumbVisibility: true,
-                      trackVisibility: true,
-                      notificationPredicate: (notification) =>
-                          notification.depth == 0,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        physics: const ClampingScrollPhysics(),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 900),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final minTableWidth = constraints.maxWidth > 960
+                            ? constraints.maxWidth
+                            : 960.0;
+                        return Scrollbar(
+                          thumbVisibility: true,
+                          trackVisibility: true,
+                          notificationPredicate: (notification) =>
+                              notification.depth == 0,
                           child: SingleChildScrollView(
-                            child: table,
+                            scrollDirection: Axis.horizontal,
+                            physics: const ClampingScrollPhysics(),
+                            child: ConstrainedBox(
+                              constraints:
+                                  BoxConstraints(minWidth: minTableWidth),
+                              child: table,
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ),
                 ),

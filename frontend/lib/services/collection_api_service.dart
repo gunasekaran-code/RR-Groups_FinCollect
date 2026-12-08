@@ -137,6 +137,30 @@ class CollectionApiService {
     return list.cast<Map<String, dynamic>>();
   }
 
+  /// Loads the complete collection history for summary cards and exports.
+  /// The regular list method is intentionally paged for browsing, but using
+  /// just its first page makes totals and record counts incomplete.
+  static Future<List<Map<String, dynamic>>> fetchAllCollections({
+    String order = 'collection_date.desc',
+    String? agentId,
+  }) async {
+    const pageSize = 200;
+    final rows = <Map<String, dynamic>>[];
+    var offset = 0;
+
+    while (true) {
+      final page = await fetchCollections(
+        limit: pageSize,
+        offset: offset,
+        order: order,
+        agentId: agentId,
+      );
+      rows.addAll(page);
+      if (page.length < pageSize) return rows;
+      offset += page.length;
+    }
+  }
+
   static String _dateOnly(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'

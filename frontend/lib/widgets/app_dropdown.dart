@@ -146,6 +146,18 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
   final GlobalKey _decoratorKey = GlobalKey();
 
   @override
+  void didUpdateWidget(covariant AppDropdown<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != oldWidget.value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _field?.value != widget.value) {
+          _field?.didChange(widget.value);
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
     if (_portal.isShowing) _portal.hide();
     super.dispose();
@@ -169,8 +181,6 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
     }
 
     return FormField<T>(
-      // A new value means a new field, so it shows that value.
-      key: ValueKey<T?>(widget.value),
       initialValue: widget.value,
       validator: widget.validator,
       builder: (field) {
@@ -207,6 +217,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
     required BorderSide enabledSide,
     required BorderSide focusSide,
   }) {
+    
     final theme = Theme.of(context);
     final open = _open;
     // Square the corners that meet the list.
@@ -303,6 +314,8 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
       ),
     );
   }
+
+  
 
   Widget _menu(
     BuildContext context, {

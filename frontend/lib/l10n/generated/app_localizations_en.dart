@@ -561,7 +561,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dashboardAgentPerformanceSubtitle =>
-      'Top field agents from report';
+      'Collections by agent · this month';
+
+  @override
+  String get dashboardManageAgents => 'Manage agents';
+
+  @override
+  String dashboardAgentLastMonth(String amount) {
+    return 'Last month $amount';
+  }
 
   @override
   String get dashboardMonthlyProgress => 'Monthly Collection Progress';
@@ -1381,6 +1389,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get collectionsSearchHint =>
       'Search customer, loan or receipt number...';
+
+  @override
+  String get collectionsFilterAllCollectors => 'All agents & admin';
 
   @override
   String get collectionsPeriodToday => 'Today';

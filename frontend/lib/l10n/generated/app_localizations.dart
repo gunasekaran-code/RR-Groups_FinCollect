@@ -1141,8 +1141,20 @@ abstract class AppLocalizations {
   /// No description provided for @dashboardAgentPerformanceSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Top field agents from report'**
+  /// **'Collections by agent · this month'**
   String get dashboardAgentPerformanceSubtitle;
+
+  /// No description provided for @dashboardManageAgents.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage agents'**
+  String get dashboardManageAgents;
+
+  /// No description provided for @dashboardAgentLastMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Last month {amount}'**
+  String dashboardAgentLastMonth(String amount);
 
   /// No description provided for @dashboardMonthlyProgress.
   ///
@@ -2571,6 +2583,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search customer, loan or receipt number...'**
   String get collectionsSearchHint;
+
+  /// No description provided for @collectionsFilterAllCollectors.
+  ///
+  /// In en, this message translates to:
+  /// **'All agents & admin'**
+  String get collectionsFilterAllCollectors;
 
   /// No description provided for @collectionsPeriodToday.
   ///

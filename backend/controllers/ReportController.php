@@ -204,14 +204,22 @@ class ReportController extends Controller
         $stmt->execute([':s' => $start, ':e' => $end]);
         $custAgg = $stmt->fetch();
 
-        // Active / overdue loan counts
-        $stmt = $pdo->prepare("SELECT COUNT(*) AS c FROM loans WHERE delflag = 0 AND status = 'active'");
+        // Active / overdue / pending / closed loan counts, straight from the loans table
+        $stmt = $pdo->prepare("
+            SELECT
+                COALESCE(SUM(status = 'active'), 0)  AS active_loans,
+                COALESCE(SUM(status = 'overdue'), 0) AS overdue_loans,
+                COALESCE(SUM(status = 'pending'), 0) AS pending_loans,
+                COALESCE(SUM(status = 'closed'), 0)  AS closed_loans
+            FROM loans
+            WHERE delflag = 0
+        ");
         $stmt->execute();
-        $activeLoans = (int)$stmt->fetchColumn();
-
-        $stmt = $pdo->prepare("SELECT COUNT(*) AS c FROM loans WHERE delflag = 0 AND status = 'overdue'");
-        $stmt->execute();
-        $overdueLoans = (int)$stmt->fetchColumn();
+        $loanCounts   = $stmt->fetch();
+        $activeLoans  = (int)$loanCounts['active_loans'];
+        $overdueLoans = (int)$loanCounts['overdue_loans'];
+        $pendingLoans = (int)$loanCounts['pending_loans'];
+        $closedLoans  = (int)$loanCounts['closed_loans'];
 
         // Interest across every loan, whatever its date or status — the
         // dashboard's Interest Revenue card. `interest` above stays the
@@ -272,6 +280,8 @@ class ReportController extends Controller
                 'new_customers'   => (int)$custAgg['new_customers'],
                 'active_loans'    => $activeLoans,
                 'overdue_loans'   => $overdueLoans,
+                'pending_loans'   => $pendingLoans,
+                'closed_loans'    => $closedLoans,
                 'total_interest'  => $totalInterest,
             ],
             'collection_trend'    => $collectionTrend,

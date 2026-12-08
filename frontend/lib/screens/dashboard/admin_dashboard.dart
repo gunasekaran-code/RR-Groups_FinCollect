@@ -71,6 +71,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       start: monthStart,
       end: today,
     );
+    // Previous calendar month, for the "Last month" figure on each agent.
+    // Day 0 of this month is the last day of the previous month.
+    final lastMonthAgent = await ReportService.instance.fetchAgentReport(
+      start: DateTime(today.year, today.month - 1, 1),
+      end: DateTime(today.year, today.month, 0),
+    );
     final ledger = await AccountLedgerService().fetchSummary();
     final customers = await CustomerApiService().fetchAll();
     // A customer is inactive when their login is switched off
@@ -91,7 +97,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'loans',
       query: {
         'select': 'loan_amount,total_interest,total_repayment,'
-            'outstanding_balance,status,loan_type,loan_duration',
+            'outstanding_balance,status,loan_type,loan_duration,notes',
       },
     );
     double sumOf(String column) => loanTotals.fold<double>(
@@ -100,8 +106,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
               sum + (double.tryParse(row[column]?.toString() ?? '') ?? 0),
         );
     final totalLoanAmount = sumOf('loan_amount');
-    // Interest actually earned so far — the web dashboard's "Interest
-    // Earned", same rule, so the two always agree.
+    // Loan Status card: count every loan by its status column, the same
+    // value the Loans screen shows ('active', 'overdue', 'pending', 'closed').
+    final loanStatusCounts = <String, int>{};
+    for (final row in loanTotals) {
+      final status = (row['status'] ?? '').toString().trim().toLowerCase();
+      if (status.isEmpty) continue;
+      loanStatusCounts[status] = (loanStatusCounts[status] ?? 0) + 1;
+    }
+    // Interest earned so far. This includes the first month's interest that
+    // is deducted at disbursement for monthly-interest loans.
     final totalInterest = _round2(loanTotals.fold<double>(
       0,
       (sum, row) => sum + _interestEarned(row),
@@ -119,10 +133,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       daily: daily,
       monthly: monthly,
       agent: agent,
+      lastMonthAgent: lastMonthAgent,
       ledger: ledger,
       totalCustomers: customers.length,
       inactiveCustomers: inactiveCustomers,
       totalLoanAmount: totalLoanAmount,
+      loanStatusCounts: loanStatusCounts,
       interestEarned: totalInterest,
       recentCollections:
           recentCollections.map(CollectionEntry.fromJson).toList(),
@@ -277,9 +293,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-
-
-
   Widget _ledgerRow({
     required IconData icon,
     required Color iconColor,
@@ -425,8 +438,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final netBalance = _buildNetBalanceCard(data.ledger, l10n);
     final trend =
         _buildCollectionTrendCard(data.monthly.collectionTrend, l10n);
-    final loanStatus = _buildLoanStatusCard(data.monthly, l10n);
-    final agents = _buildAgentPerformanceCard(data.agent, l10n);
+    final loanStatus = _buildLoanStatusCard(data.loanStatusCounts, l10n);
+    final agents = _buildAgentPerformanceCard(
+        data.agent, data.lastMonthAgent, l10n);
     final progress = _buildMonthlyProgressCard(data.monthly, l10n);
     final quickActions = _buildQuickActionsCard(context, l10n);
     final recentCollections =
@@ -680,16 +694,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildLoanStatusCard(MonthlyReport monthly, AppLocalizations l10n) {
-    final active = monthly.summary.activeLoans.toDouble();
-    final overdue = monthly.summary.overdueLoans.toDouble();
-    final closed =
-        (monthly.summary.collectionCount - overdue).clamp(0, 999999).toDouble();
+  Widget _buildLoanStatusCard(
+      Map<String, int> counts, AppLocalizations l10n) {
+    // Real loan counts by status, counted from the loans table itself.
+    double count(String status) => (counts[status] ?? 0).toDouble();
+    final active = count('active');
+    final overdue = count('overdue');
+    final pending = count('pending');
+    final closed = count('closed');
     final slices = [
       _DonutSlice(l10n.dashboardStatusActive, active, AppColors.kSuccess),
       _DonutSlice(l10n.dashboardStatusOverdue, overdue, AppColors.kDanger),
-      _DonutSlice(
-          l10n.dashboardStatusClosedOther, closed, AppColors.kTextMuted),
+      // Pending only appears while some loan is awaiting approval.
+      if (pending > 0)
+        _DonutSlice(l10n.loansStatusPending, pending, AppColors.kWarning),
+      _DonutSlice(l10n.loansStatusClosed, closed, AppColors.kTextMuted),
     ];
     final total = slices.fold<double>(0, (sum, s) => sum + s.value);
     return _glassCard(
@@ -753,6 +772,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                         color: AppColors.kTextDark)),
+                                SizedBox(
+                                  width: 44,
+                                  child: Text(
+                                      _percentLabel(s.value, total),
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.kTextMuted)),
+                                ),
                               ],
                             ),
                           ))
@@ -766,94 +794,115 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildAgentPerformanceCard(
-      AgentReport agentReport, AppLocalizations l10n) {
-    // The report gives each agent's collected rupees. Bars are sized against
-    // the top collector and labelled with the amount itself.
-    final maxCollected = agentReport.chart
-        .fold<double>(0, (m, e) => e.value > m ? e.value : m);
-    final data = agentReport.chart
-        .map((e) => _BarDatum(
-              e.label,
-              maxCollected <= 0 ? 0 : _scaleValue(e.value) / maxCollected,
-              color: AppColors.kInfo,
-              valueLabel: formatIndianCurrency(e.value),
-            ))
-        .toList();
+  /// Share of [value] in [total] as a whole percent. Any non-zero share
+  /// shows at least 1% so a single loan never reads as 0%.
+  static String _percentLabel(double value, double total) {
+    if (total <= 0 || value <= 0) return '0%';
+    final pct = (value / total * 100).round();
+    return '${pct < 1 ? 1 : pct}%';
+  }
+
+  Widget _buildAgentPerformanceCard(AgentReport agentReport,
+      AgentReport lastMonthReport, AppLocalizations l10n) {
+    // Every agent ranked by the rupees they collected this month, highest
+    // first, with last month's total shown underneath.
+    final agents = List<AgentPerformanceEntry>.from(agentReport.agents)
+      ..sort((a, b) => b.collSum.compareTo(a.collSum));
+    final lastMonthById = {
+      for (final a in lastMonthReport.agents) a.id: a.collSum,
+    };
     return _glassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          _sectionHeader(l10n.dashboardAgentPerformance,
-              l10n.dashboardAgentPerformanceSubtitle),
-          const SizedBox(height: 20),
-          _buildBarChart(data, defaultColor: AppColors.kInfo),
+          _sectionHeader(
+            l10n.dashboardAgentPerformance,
+            l10n.dashboardAgentPerformanceSubtitle,
+            trailing: TextButton(
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.agent),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.kGoldDark,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(l10n.dashboardManageAgents,
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < agents.length; i++) ...[
+            if (i > 0)
+              Divider(
+                  height: 1,
+                  color: AppColors.kBorder.withValues(alpha: 0.6)),
+            _agentRankRow(i + 1, agents[i],
+                lastMonthById[agents[i].id] ?? 0, l10n),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildBarChart(List<_BarDatum> data, {required Color defaultColor}) {
-    const double chartHeight = 120;
-    // No fixed total height: the amount above and the name below each bar
-    // take whatever room the text needs (it grows on tablets and with the
-    // phone's font-size setting), so nothing can overflow.
-    return Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: data.map((d) {
-          final barColor = d.color ?? defaultColor;
-          final barHeight = (d.value.clamp(0.0, 1.0)) * chartHeight;
-          return Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(d.valueLabel ?? '${(d.value * 100).round()}%',
-                        maxLines: 1,
-                        style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: barColor)),
-                  ),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    height: chartHeight,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(6)),
-                        child: Container(
-                          height: barHeight < 4 && d.value > 0 ? 4 : barHeight,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                barColor.withOpacity(d.value == 0 ? 0.3 : 0.85),
-                                barColor.withOpacity(d.value == 0 ? 0.15 : 0.55)
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(d.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 12, color: AppColors.kTextMuted)),
-                ],
-              ),
+  /// One ranked line: "#1  Anandaraj ........ ₹1,26,500".
+  Widget _agentRankRow(int rank, AgentPerformanceEntry agent,
+      double lastMonth, AppLocalizations l10n) {
+    final isTop = rank == 1;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isTop
+                  ? AppColors.kGold
+                  : AppColors.kGoldLight.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(8),
             ),
-          );
-        }).toList(),
+            child: Text('#$rank',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: isTop ? Colors.white : AppColors.kGoldDark)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(agent.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.kTextDark)),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(formatIndianCurrency(agent.collSum),
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: agent.collSum > 0
+                          ? AppColors.kTextDark
+                          : AppColors.kTextMuted)),
+              const SizedBox(height: 2),
+              Text(
+                  l10n.dashboardAgentLastMonth(
+                      formatIndianCurrency(lastMonth)),
+                  style: const TextStyle(
+                      fontSize: 11, color: AppColors.kTextMuted)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1119,35 +1168,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return values.map((v) => v / maxValue).toList();
   }
 
-  static double _round2(double n) => (n * 100).roundToDouble() / 100;
-
   static double _num(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0;
 
-  /// Interest one loan has earned so far (mirrors the web dashboard):
-  /// - pending loans have earned nothing yet;
-  /// - weekly loans, and daily loans of 100+ days, take the interest
-  ///   upfront, so all of it is earned at disbursement;
-  /// - every other loan earns it in proportion to what has been repaid.
+  static double _round2(double n) => (n * 100).roundToDouble() / 100;
+
+  /// Calculates the interest earned to date, using the same timing rules as
+  /// the loan products. Weekly and 100-day daily loans take interest upfront;
+  /// monthly-interest loans take their first month's interest upfront.
   static double _interestEarned(Map<String, dynamic> loan) {
-    if ((loan['status'] ?? '').toString() == 'pending') return 0;
+    if ((loan['status'] ?? '').toString().toLowerCase() == 'pending') return 0;
+
     final interest = _num(loan['total_interest']);
     if (interest <= 0) return 0;
 
     final type = (loan['loan_type'] ?? '').toString().toLowerCase();
-    final days = _num(loan['loan_duration']);
+    final duration = _num(loan['loan_duration']);
     final upfront =
-        type == 'weekly' || (type == 'daily' && (days > 0 ? days : 60) >= 100);
+        type == 'weekly' || (type == 'daily' && (duration > 0 ? duration : 60) >= 100);
     if (upfront) return _round2(interest);
 
     final repayment = _num(loan['total_repayment']);
     if (repayment <= 0) return 0;
     final repaid = math.max(0.0, repayment - _num(loan['outstanding_balance']));
-    return _round2(math.min(interest, interest * (repaid / repayment)));
-  }
+    final paidRatio = (repaid / repayment).clamp(0.0, 1.0).toDouble();
 
-  double _scaleValue(double value) {
-    if (value <= 0) return 0;
-    return value;
+    // Older monthly-interest loans were stored as `monthly` without the
+    // subtype marker. Their repayment total omits the first month's deducted
+    // interest, which lets us recognise them safely from the stored totals.
+    final firstInterestDeducted = math.max(
+      0.0,
+      _num(loan['loan_amount']) + interest - repayment,
+    );
+    final isMonthlyInterest = type == 'monthly_interest' ||
+        (type == 'monthly' &&
+            ((loan['notes'] ?? '')
+                    .toString()
+                    .contains('[[subtype:monthly_interest]]') ||
+                firstInterestDeducted > 0.005));
+    if (isMonthlyInterest) {
+      final months = duration > 0 ? duration : 1;
+      final firstMonthInterest = firstInterestDeducted > 0
+          ? firstInterestDeducted
+          : interest / months;
+      return _round2(math.min(
+        interest,
+        firstMonthInterest + (interest - firstMonthInterest) * paidRatio,
+      ));
+    }
+
+    return _round2(interest * paidRatio);
   }
 
   String _prettyDate(String value) {
@@ -1162,10 +1231,12 @@ class _DashboardData {
     required this.daily,
     required this.monthly,
     required this.agent,
+    required this.lastMonthAgent,
     required this.ledger,
     required this.totalCustomers,
     required this.inactiveCustomers,
     required this.totalLoanAmount,
+    required this.loanStatusCounts,
     required this.interestEarned,
     required this.recentCollections,
     required this.recentLoans,
@@ -1174,10 +1245,14 @@ class _DashboardData {
   final DailyReport daily;
   final MonthlyReport monthly;
   final AgentReport agent;
+  /// Same report for the previous calendar month.
+  final AgentReport lastMonthAgent;
   final AccountLedgerSummary ledger;
   final int totalCustomers;
   final int inactiveCustomers;
   final double totalLoanAmount;
+  /// Number of loans per status, keyed by lower-case status.
+  final Map<String, int> loanStatusCounts;
   final double interestEarned;
   final List<CollectionEntry> recentCollections;
   final List<NewLoanEntry> recentLoans;
@@ -1188,14 +1263,6 @@ class _DonutSlice {
   final double value;
   final Color color;
   const _DonutSlice(this.label, this.value, this.color);
-}
-
-class _BarDatum {
-  final String label;
-  final double value; // bar height, 0..1
-  final Color? color;
-  final String? valueLabel; // shown above the bar; defaults to value as %
-  const _BarDatum(this.label, this.value, {this.color, this.valueLabel});
 }
 
 class _QuickAction {
@@ -1317,16 +1384,24 @@ class _DonutChartPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = math.min(size.width, size.height) / 2 - 8;
     final rect = Rect.fromCircle(center: center, radius: radius);
+    // Flat ends plus a small gap between slices, so a tiny slice (e.g. one
+    // closed loan out of 200) stays visible instead of being covered by the
+    // rounded end of its neighbour.
+    final visible = slices.where((s) => s.value > 0).length;
+    final gap = visible > 1 ? 0.03 : 0.0;
+    // Every non-zero slice gets at least this much arc.
+    const minSweep = 0.06;
     double start = -math.pi / 2;
     for (final slice in slices) {
       if (slice.value <= 0) continue;
       final sweep = (slice.value / total) * math.pi * 2;
+      final drawn = math.max(sweep - gap, minSweep);
       final paint = Paint()
         ..color = slice.color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 18
-        ..strokeCap = StrokeCap.round;
-      canvas.drawArc(rect, start, sweep, false, paint);
+        ..strokeCap = StrokeCap.butt;
+      canvas.drawArc(rect, start + gap / 2, drawn, false, paint);
       start += sweep;
     }
   }

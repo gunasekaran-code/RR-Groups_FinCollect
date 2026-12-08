@@ -432,13 +432,14 @@ class _LoansScreenState extends State<LoansScreen> {
   // localized, via localizedStatusLabel().
   String _selectedFilter = 'All';
 
-  final List<String> _filters = [
-    'All',
-    'Active',
-    'Overdue',
-    'Closed',
-    'Pending'
-  ];
+  // Customers never see closed loans, so they don't get a 'Closed' chip.
+  List<String> get _filters => [
+        'All',
+        'Active',
+        'Overdue',
+        if (!_isCustomer) 'Closed',
+        'Pending'
+      ];
 
   final LoanService _loanService = LoanService.instance;
 
@@ -476,8 +477,13 @@ class _LoansScreenState extends State<LoansScreen> {
         agents: agents,
         forceRefresh: true,
       );
-      final filteredLoans = _isCustomer && _customerId != null
-          ? loans.where((loan) => loan.customerId == _customerId).toList()
+      // Customers only see their own loans, and closed loans are hidden.
+      final filteredLoans = _isCustomer
+          ? loans
+              .where((loan) =>
+                  (_customerId == null || loan.customerId == _customerId) &&
+                  loan.status != 'Closed')
+              .toList()
           : loans;
       if (!mounted) return;
       setState(() {

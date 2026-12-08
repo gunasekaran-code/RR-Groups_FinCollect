@@ -265,6 +265,8 @@ class MonthlyReportSummary {
     this.activeCustomers = 0,
     required this.activeLoans,
     required this.overdueLoans,
+    this.pendingLoans = 0,
+    this.closedLoans = 0,
     this.totalInterest = 0,
   });
 
@@ -276,6 +278,10 @@ class MonthlyReportSummary {
   final int activeCustomers;
   final int activeLoans;
   final int overdueLoans;
+  /// Loans awaiting approval (status 'pending').
+  final int pendingLoans;
+  /// Loans fully repaid and closed (status 'closed').
+  final int closedLoans;
   /// Interest across every loan, not just the report's date range.
   final double totalInterest;
 
@@ -288,6 +294,8 @@ class MonthlyReportSummary {
         activeCustomers: _toInt(json['active_customers']),
         activeLoans: _toInt(json['active_loans']),
         overdueLoans: _toInt(json['overdue_loans']),
+        pendingLoans: _toInt(json['pending_loans']),
+        closedLoans: _toInt(json['closed_loans']),
         totalInterest: _toDouble(json['total_interest']),
       );
 }

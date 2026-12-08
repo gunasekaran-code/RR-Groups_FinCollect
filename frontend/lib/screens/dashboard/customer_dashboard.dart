@@ -191,6 +191,7 @@ class CustomerReportService {
     // Keep only the signed-in customer's loans, even if the server ever
     // returns more than the filter asked for.
     final loanRecords = loans
+    
         .map(LoanRecord.fromJson)
         .where((loan) => loan.customerId == customerId)
         .toList();
@@ -267,7 +268,9 @@ class CustomerReportService {
         'installments_paid': paidInstallments,
         'installments_pending': pendingInstallments,
       },
+      // Closed loans are hidden from the customer's loan list.
       'loans': loanRecords
+          .where((loan) => loan.status.toLowerCase() != 'closed')
           .map(
             (loan) => {
               'loan_number': loan.loanNumber,

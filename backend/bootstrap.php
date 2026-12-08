@@ -16,6 +16,8 @@ if ($methodOverride && in_array(strtoupper($methodOverride), ['GET', 'POST', 'PA
     $_SERVER['REQUEST_METHOD'] = strtoupper($methodOverride);
 }
 
+send_cors();
+
 // Global uncaught exception handler returning JSON error
 set_exception_handler(function (\Throwable $e) {
     if (!headers_sent()) {

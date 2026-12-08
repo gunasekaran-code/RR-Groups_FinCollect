@@ -230,7 +230,14 @@
   "dashboardStatusClosedOther": "Closed/Other",
 
   "dashboardAgentPerformance": "Agent Performance",
-  "dashboardAgentPerformanceSubtitle": "Top field agents from report",
+  "dashboardAgentPerformanceSubtitle": "Collections by agent · this month",
+  "dashboardManageAgents": "Manage agents",
+  "dashboardAgentLastMonth": "Last month {amount}",
+  "@dashboardAgentLastMonth": {
+    "placeholders": {
+      "amount": {"type": "String"}
+    }
+  },
 
   "dashboardMonthlyProgress": "Monthly Collection Progress",
   "dashboardMonthlyProgressSubtitle": "₹{collected} of ₹{target} target",
@@ -614,6 +621,8 @@
   "collectionsStatTotalRecords": "TOTAL RECORDS",
 
   "collectionsSearchHint": "Search customer, loan or receipt number...",
+
+  "collectionsFilterAllCollectors": "All agents & admin",
 
   "collectionsPeriodToday": "Today",
   "collectionsPeriodThisWeek": "This Week",

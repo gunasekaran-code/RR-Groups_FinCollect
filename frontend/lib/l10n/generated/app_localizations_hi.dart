@@ -560,7 +560,15 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get dashboardAgentPerformanceSubtitle =>
-      'रिपोर्ट से शीर्ष फील्ड एजेंट';
+      'एजेंट के अनुसार संग्रह · इस महीने';
+
+  @override
+  String get dashboardManageAgents => 'एजेंट प्रबंधित करें';
+
+  @override
+  String dashboardAgentLastMonth(String amount) {
+    return 'पिछला महीना $amount';
+  }
 
   @override
   String get dashboardMonthlyProgress => 'मासिक संग्रह प्रगति';
@@ -1410,6 +1418,9 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get collectionsSearchHint => 'ग्राहक, ऋण या रसीद संख्या खोजें...';
+
+  @override
+  String get collectionsFilterAllCollectors => 'सभी एजेंट और एडमिन';
 
   @override
   String get collectionsPeriodToday => 'आज';

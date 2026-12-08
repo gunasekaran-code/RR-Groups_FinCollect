@@ -59,7 +59,11 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
   }
 
   void _selectLoan(LoanRecord loan, AppLocalizations l10n) {
-    setState(() => _selectedLoan = loan);
+    _loanSearchController.clear();
+    setState(() {
+      _selectedLoan = loan;
+      _loanQuery = '';
+    });
     ToastService.show(
       title: l10n.repaymentLoanSwitchedTitle,
       message: loan.loanNumber,
@@ -105,6 +109,8 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
   }
 
   Future<void> _loadLoans() async {
+    _loanSearchController.clear();
+    _loanQuery = '';
     setState(() {
       _loading = true;
       _error = null;
@@ -125,11 +131,12 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
       );
       // A closed loan has nothing left to schedule, so it never belongs in
       // this picker — only Active / Overdue / Pending loans do.
+      final customerId = _customerId?.trim().toLowerCase();
       final filteredLoans = loans.where((loan) {
         if (loan.status == 'Closed') return false;
-        if (_isCustomer && _customerId != null) {
-          return (loan.customerId ?? '').trim().toLowerCase() ==
-              _customerId!.trim().toLowerCase();
+        if (_isCustomer) {
+          if (customerId == null || customerId.isEmpty) return false;
+          return (loan.customerId ?? '').trim().toLowerCase() == customerId;
         }
         return true;
       }).toList();
@@ -425,24 +432,20 @@ class _RepaymentScheduleScreenState extends State<RepaymentScheduleScreen> {
           ],
         );
 
-    if (_isCustomer) {
-      return frame(
-        header: headerRow(
-          'Customer Loan',
-          selected == null
-              ? 'No active loan found'
-              : '${selected.loanNumber} • ${_customerLabelFor(selected)}',
-        ),
-      );
-    }
-
     return frame(
-      header: headerRow(
-        l10n.repaymentSelectLoanLabel,
-        selected == null
-            ? null
-            : '${selected.loanNumber} • ${_customerLabelFor(selected)}',
-      ),
+      header: _isCustomer
+          ? headerRow(
+              'Customer Loan',
+              selected == null
+                  ? 'No active loan found'
+                  : '${selected.loanNumber} • ${_customerLabelFor(selected)}',
+            )
+          : headerRow(
+              l10n.repaymentSelectLoanLabel,
+              selected == null
+                  ? null
+                  : '${selected.loanNumber} • ${_customerLabelFor(selected)}',
+            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
