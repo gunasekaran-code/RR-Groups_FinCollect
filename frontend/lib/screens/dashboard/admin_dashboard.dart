@@ -426,9 +426,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// Phones keep one column in the original order. From [_twoColumnMin]
-  /// the cards sit side by side: balance and progress on the left, the
-  /// charts on the right, quick actions across, then recent collections
-  /// and recent loans next to each other.
+  /// the cards sit side by side: balance on the left, the charts on the
+  /// right, quick actions across, then recent collections and recent loans
+  /// next to each other.
   static const double _twoColumnMin = 900;
 
   List<Widget> _buildSections(BuildContext context, _DashboardData data,
@@ -441,7 +441,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final loanStatus = _buildLoanStatusCard(data.loanStatusCounts, l10n);
     final agents = _buildAgentPerformanceCard(
         data.agent, data.lastMonthAgent, l10n);
-    final progress = _buildMonthlyProgressCard(data.monthly, l10n);
     final quickActions = _buildQuickActionsCard(context, l10n);
     final recentCollections =
         _buildRecentCollectionsCard(context, data.recentCollections, l10n);
@@ -450,13 +449,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (width < _twoColumnMin) {
       return [
         stats, gap, netBalance, gap, trend, gap, loanStatus, gap, agents, gap,
-        progress, gap, quickActions, gap, recentCollections, gap, recentLoans,
+        quickActions, gap, recentCollections, gap, recentLoans,
       ];
     }
     return [
       stats,
       gap,
-      _twoColumns(left: [netBalance, progress], right: [trend, loanStatus, agents]),
+      _twoColumns(left: [netBalance], right: [trend, loanStatus, agents]),
       gap,
       quickActions,
       gap,
@@ -900,50 +899,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   style: const TextStyle(
                       fontSize: 11, color: AppColors.kTextMuted)),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMonthlyProgressCard(MonthlyReport monthly, AppLocalizations l10n) {
-    final target =
-        monthly.summary.disbursement <= 0 ? 1.0 : monthly.summary.disbursement;
-    final progress = (monthly.summary.collected / target).clamp(0.0, 1.0);
-    final percentLabel = (progress * 100).toStringAsFixed(1);
-    final fmt = NumberFormat.decimalPattern('en_IN');
-    return _glassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeader(
-              l10n.dashboardMonthlyProgress,
-              l10n.dashboardMonthlyProgressSubtitle(
-                  fmt.format(monthly.summary.collected), fmt.format(target)),
-              trailing: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppColors.kSuccess.withOpacity(0.16),
-                  borderRadius: BorderRadius.circular(20),
-                  border:
-                      Border.all(color: AppColors.kSuccess.withOpacity(0.3)),
-                ),
-                child: Text('$percentLabel%',
-                    style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.kSuccess)),
-              )),
-          const SizedBox(height: 16),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 10,
-              backgroundColor: Colors.white.withOpacity(0.4),
-              valueColor: const AlwaysStoppedAnimation(AppColors.kInfo),
-            ),
           ),
         ],
       ),

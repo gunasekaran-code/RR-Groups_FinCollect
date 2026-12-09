@@ -429,6 +429,9 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
         rows: [
           _DetailRow(Icons.account_balance_wallet_outlined,
               'Pending: ${_money(stop.pendingAmount)}'),
+          if (stop.penaltyAmount > 0)
+            _DetailRow(Icons.warning_amber_rounded,
+                'Penalty: ${_money(stop.penaltyAmount)} (Due ${_money(stop.dueOnlyAmount)})'),
           _DetailRow(Icons.receipt_long_outlined,
               '${stop.itemCount} installment(s) due'),
           _DetailRow(Icons.phone_outlined,
@@ -807,6 +810,23 @@ class _StopCard extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (stop.penaltyAmount > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.kDanger.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'Penalty: ${_money(stop.penaltyAmount)}',
+                                style: const TextStyle(
+                                  color: AppColors.kDanger,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ],
@@ -834,6 +854,17 @@ class _StopCard extends StatelessWidget {
                         color: statusColor,
                       ),
                     ),
+                    if (stop.penaltyAmount > 0) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '${_money(stop.dueOnlyAmount)} + ${_money(stop.penaltyAmount)} penalty',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.kDanger,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],

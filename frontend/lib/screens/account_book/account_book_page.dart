@@ -15,6 +15,8 @@ import 'calculator_entry_screen.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
 import '../../widgets/app_dropdown.dart';
+import '../../widgets/app_date&time.dart';
+import 'account_book_excel_export.dart';
 
 String localizedTabLabel(String key, AppLocalizations l10n) {
   switch (key) {
@@ -100,7 +102,12 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
 
   String _searchQuery = '';
   String _selectedTab = 'All Entries';
-  String _selectedModule = 'all';
+  final Set<String> _selectedModules = <String>{};
+  final Set<String> _selectedCollectors = <String>{};
+  final Set<String> _selectedTypes = <String>{};
+  DateTime? _fromDateTime;
+  DateTime? _toDateTime;
+  String _datePreset = 'all';
 
   final List<String> _tabs = [
     'All Entries',
@@ -127,12 +134,14 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   String? _summaryError;
 
   // Paging. Only one page of rows is ever built: a DataTable lays out every
-  // row it is given, and 500 at once is what made phones lag.
-  static const List<int> _pageSizes = [25, 50, 100];
+  // row it is given, and 500 at once is what made phones lag. 0 = All.
+  static const List<int> _pageSizes = [25, 50, 100, 0];
   int _pageSize = 25;
   int _pageIndex = 0;
   int _loadSeq = 0;
   Timer? _searchDebounce;
+  final TextEditingController _searchController = TextEditingController();
+  bool _isExporting = false;
 
   @override
   void initState() {
@@ -143,6 +152,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _searchController.dispose();
     _service.dispose();
     super.dispose();
   }
@@ -211,22 +221,42 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   // Each row's searchable text, lower-cased once rather than per keystroke.
   static final Expando<String> _searchTextCache = Expando<String>();
 
-  static String _searchTextOf(AccountLedgerEntry tx) =>
-      _searchTextCache[tx] ??= [
-        tx.title,
-        tx.category,
-        tx.notes ?? '',
-        tx.module,
-        tx.moduleLabel,
-        tx.typeLabel,
-      ].map((field) => field.toLowerCase()).join('\u0000');
+  static String _searchTextOf(AccountLedgerEntry tx) {
+    final collector = (tx.collector ?? '').trim();
+    final loanNo = (tx.loanNumber ?? '').trim();
+    return _searchTextCache[tx] ??= [
+      tx.title,
+      tx.category,
+      tx.notes ?? '',
+      if (loanNo.isNotEmpty) loanNo,
+      if (collector.isNotEmpty) ...[
+        collector,
+        'collector:$collector',
+        'collector: $collector',
+      ],
+      tx.module,
+      tx.moduleLabel,
+      tx.typeLabel,
+      tx.displayDate,
+    ].map((field) => field.toLowerCase()).join('\u0000');
+  }
 
   /// Rebuilds [_filtered] from search, tab and module, and keeps the page in
   /// range. Call inside setState.
   void _refilter() {
-    final query = _searchQuery.toLowerCase();
+    final terms = _searchQuery
+        .trim()
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
     _filtered = _transactions.where((tx) {
-      if (!_searchTextOf(tx).contains(query)) return false;
+      if (terms.isNotEmpty) {
+        final haystack = _searchTextOf(tx);
+        for (final term in terms) {
+          if (!haystack.contains(term)) return false;
+        }
+      }
 
       if (_selectedTab == 'Cash In Hand' && tx.section != 'Cash In Hand') {
         return false;
@@ -236,19 +266,64 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
         return false;
       }
 
-      if (_selectedModule != 'all' && tx.module != _selectedModule) {
+      if (_selectedModules.isNotEmpty &&
+          !_selectedModules.contains(tx.module)) {
         return false;
+      }
+
+      if (_selectedCollectors.isNotEmpty) {
+        final collector = (tx.collector ?? '').trim().toLowerCase();
+        final matchesCollector = _selectedCollectors
+            .any((selected) => selected.toLowerCase() == collector);
+        if (!matchesCollector) return false;
+      }
+
+      if (_selectedTypes.isNotEmpty &&
+          !_selectedTypes.contains(tx.entryType)) {
+        return false;
+      }
+
+      if (_fromDateTime != null || _toDateTime != null) {
+        final dt = tx.effectiveDateTime;
+        if (dt == null) return false;
+        if (_fromDateTime != null && dt.isBefore(_fromDateTime!)) return false;
+        if (_toDateTime != null && dt.isAfter(_toDateTime!)) return false;
       }
       return true;
     }).toList();
     if (_pageIndex > _pageCount - 1) _pageIndex = _pageCount - 1;
   }
 
-  int get _pageCount =>
-      _filtered.isEmpty ? 1 : (_filtered.length + _pageSize - 1) ~/ _pageSize;
+  List<String> get _collectorOptions {
+    final seen = <String>{};
+    for (final tx in _transactions) {
+      final name = (tx.collector ?? '').trim();
+      if (name.isNotEmpty) seen.add(name);
+    }
+    return seen.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  List<String> get _typeOptions {
+    final seen = <String>{};
+    for (final tx in _transactions) {
+      if (tx.entryType.isNotEmpty) seen.add(tx.entryType);
+    }
+    for (final key in LedgerEntryType.labels.keys) {
+      seen.add(key);
+    }
+    return seen.toList()
+      ..sort((a, b) =>
+          LedgerEntryType.labelFor(a).compareTo(LedgerEntryType.labelFor(b)));
+  }
+
+  int get _pageCount => _pageSize <= 0 || _filtered.isEmpty
+      ? 1
+      : (_filtered.length + _pageSize - 1) ~/ _pageSize;
 
   /// The rows on the current page — the only ones the table builds.
   List<AccountLedgerEntry> get _pageItems {
+    if (_pageSize <= 0) return _filtered;
     final start = (_pageIndex * _pageSize).clamp(0, _filtered.length);
     final end = (start + _pageSize).clamp(0, _filtered.length);
     return _filtered.sublist(start, end);
@@ -260,6 +335,13 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
 
   void _changePageSize(int? size) {
     if (size == null || size == _pageSize) return;
+    if (size <= 0 || _pageSize <= 0) {
+      setState(() {
+        _pageSize = size;
+        _pageIndex = 0;
+      });
+      return;
+    }
     // Stay on the page that holds the first row currently shown.
     final firstRow = _pageIndex * _pageSize;
     setState(() {
@@ -881,6 +963,50 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   // ==========================================
   Widget _buildCashInHandCard(AppLocalizations l10n) {
     final summary = _summary;
+    final hasFullStream =
+        !_isLoading && !_isLoadingMore && _errorMessage == null;
+    double? customCashDisplay = summary?.otherCashNet ?? summary?.customCashNet;
+    String? customCashNote;
+
+    if (hasFullStream) {
+      var cashInCount = 0;
+      var cashInTotal = 0.0;
+      var officeExpenseTotal = 0.0;
+
+      for (final tx in _transactions) {
+        if (tx.sourceTable != 'account_ledger') continue;
+        if ((tx.entryType == LedgerEntryType.cashIn ||
+                tx.entryType == LedgerEntryType.capitalInjection) &&
+            tx.module != 'chit') {
+          cashInCount++;
+          cashInTotal += tx.amount;
+        } else if (tx.entryType == LedgerEntryType.officeExpense) {
+          officeExpenseTotal += tx.amount;
+        }
+      }
+
+      if (cashInCount > 0 || officeExpenseTotal > 0) {
+        customCashDisplay = cashInTotal - officeExpenseTotal;
+        final netFormatted = NumberFormat.currency(
+          locale: 'en_IN',
+          symbol: '₹',
+          decimalDigits: 2,
+        ).format(customCashDisplay);
+        final inFormatted = NumberFormat.currency(
+          locale: 'en_IN',
+          symbol: '₹',
+          decimalDigits: 0,
+        ).format(cashInTotal);
+        final expenseFormatted = NumberFormat.currency(
+          locale: 'en_IN',
+          symbol: '₹',
+          decimalDigits: 0,
+        ).format(officeExpenseTotal);
+        customCashNote =
+            'Cash In ($cashInCount): $inFormatted − Office Expenses: $expenseFormatted • Net: $netFormatted';
+      }
+    }
+
     return _buildWhiteCard(
       title: localizedTabLabel('Cash In Hand', l10n),
       subtitle: l10n.accountCashInHandSubtitle,
@@ -896,9 +1022,10 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
             _summaryAmount(summary?.chitCollected), Colors.blue),
         _buildBreakdownItem(
           l10n.accountBreakdownCustomCashNet,
-          _summaryAmount(summary?.customCashNet),
+          _summaryAmount(customCashDisplay),
           Colors.orange,
-          isPositive: (summary?.customCashNet ?? 0) >= 0,
+          isPositive: (customCashDisplay ?? 0) >= 0,
+          note: customCashNote,
         ),
       ],
     );
@@ -1134,8 +1261,11 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          // Search & Dynamic Add Entry Button
+          // Search, Multi-Select Filters & Dynamic Add Entry Button
           _buildSearchAndAddControls(isNarrow, l10n),
+          const SizedBox(height: 10),
+          // Date & Time Filter Bar
+          _buildDateTimeFilterBar(isNarrow),
         ],
       ),
     );
@@ -1143,8 +1273,23 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
 
   Widget _buildSearchAndAddControls(bool isNarrow, AppLocalizations l10n) {
     final searchField = TextField(
+      controller: _searchController,
       decoration: InputDecoration(
         prefixIcon: const Icon(Icons.search, size: 20, color: Colors.black45),
+        suffixIcon: _searchQuery.trim().isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.clear, size: 18, color: Colors.black45),
+                onPressed: () {
+                  _searchController.clear();
+                  _searchDebounce?.cancel();
+                  setState(() {
+                    _searchQuery = '';
+                    _pageIndex = 0;
+                    _refilter();
+                  });
+                },
+              )
+            : null,
         hintText: l10n.accountSearchHint,
         hintStyle: const TextStyle(fontSize: 13, color: Colors.black38),
         filled: true,
@@ -1183,34 +1328,331 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
       ),
     );
 
-    if (isNarrow) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          searchField,
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: addButton),
+    final collectorPicker = AppDropdown<String>.multi(
+      selectedValues: _selectedCollectors,
+      dense: true,
+      prefixIcon: Icons.person_search_outlined,
+      allLabel: 'All Collectors',
+      multiSummary: (count) => '$count Collectors',
+      items: [
+        for (final name in _collectorOptions)
+          DropdownMenuItem(
+            value: name,
+            child: Text(name, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onMultiChanged: (selected) => _applyFilter(() {
+        _selectedCollectors
+          ..clear()
+          ..addAll(selected);
+      }),
+    );
+
+    final typePicker = AppDropdown<String>.multi(
+      selectedValues: _selectedTypes,
+      dense: true,
+      prefixIcon: Icons.tune_outlined,
+      allLabel: 'All Types',
+      multiSummary: (count) => '$count Types',
+      items: [
+        for (final type in _typeOptions)
+          DropdownMenuItem(
+            value: type,
+            child: Text(LedgerEntryType.labelFor(type),
+                overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onMultiChanged: (selected) => _applyFilter(() {
+        _selectedTypes
+          ..clear()
+          ..addAll(selected);
+      }),
+    );
+
+    final exportButton = OutlinedButton.icon(
+      onPressed: (_isLoading || _isExporting) ? null : _handleExportExcel,
+      icon: _isExporting
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.download_outlined, size: 18),
+      label: Text(
+        l10n.reportsExportExcelButton,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFF0F766E),
+        side: const BorderSide(color: Color(0xFF0F766E)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackControls = isNarrow || constraints.maxWidth < 980;
+        if (stackControls) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              searchField,
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: collectorPicker),
+                  const SizedBox(width: 8),
+                  Expanded(child: typePicker),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: exportButton),
+                const SizedBox(width: 8),
+                Expanded(child: addButton),
+                if (_selectedEntryIds.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  _buildBulkDeleteButton(),
+                ],
+              ]),
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            Expanded(child: searchField),
+            const SizedBox(width: 10),
+            SizedBox(width: 185, child: collectorPicker),
+            const SizedBox(width: 10),
+            SizedBox(width: 155, child: typePicker),
+            const SizedBox(width: 10),
+            exportButton,
+            const SizedBox(width: 10),
+            addButton,
             if (_selectedEntryIds.isNotEmpty) ...[
               const SizedBox(width: 8),
               _buildBulkDeleteButton(),
             ],
-          ]),
-        ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildDateTimeFilterBar(bool isNarrow) {
+    final dtFmt = DateFormat('dd MMM yyyy, hh:mm a');
+    final hasRange = _fromDateTime != null || _toDateTime != null;
+
+    Widget presetChip(String key, String label) {
+      final selected = _datePreset == key;
+      return InkWell(
+        onTap: () => _applyDatePreset(key),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color:
+                selected ? const Color(0xFF1E293B) : const Color(0xFFEFF2F7),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : Colors.black87,
+            ),
+          ),
+        ),
       );
     }
 
-    return Row(
+    Widget datePickerChip({
+      required String placeholder,
+      required DateTime? value,
+      required VoidCallback onTap,
+    }) {
+      final active = value != null;
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFFFFFBEB) : Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: active ? const Color(0xFFB8860B) : Colors.grey.shade300,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.schedule_outlined,
+                size: 15,
+                color: active ? const Color(0xFFB8860B) : Colors.black54,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                active ? dtFmt.format(value) : placeholder,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  color: active ? const Color(0xFF92400E) : Colors.black54,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        Expanded(child: searchField),
-        const SizedBox(width: 12),
-        addButton,
-        if (_selectedEntryIds.isNotEmpty) ...[
-          const SizedBox(width: 8),
-          _buildBulkDeleteButton(),
-        ],
+        const Text(
+          'Date & Time:',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.black54,
+          ),
+        ),
+        presetChip('all', 'All Dates'),
+        presetChip('today', 'Today'),
+        presetChip('week', 'This Week'),
+        presetChip('month', 'This Month'),
+        datePickerChip(
+          placeholder: 'From Date & Time',
+          value: _fromDateTime,
+          onTap: () => _pickDateTimeBoundary(isFrom: true),
+        ),
+        datePickerChip(
+          placeholder: 'To Date & Time',
+          value: _toDateTime,
+          onTap: () => _pickDateTimeBoundary(isFrom: false),
+        ),
+        if (hasRange)
+          TextButton.icon(
+            onPressed: () => _applyDatePreset('all'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.clear, size: 15),
+            label: const Text('Clear Dates', style: TextStyle(fontSize: 12)),
+          ),
       ],
     );
+  }
+
+  void _applyDatePreset(String key) {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day, 0, 0, 0);
+    final todayEnd = DateTime(now.year, now.month, now.day, 23, 59, 59);
+    _applyFilter(() {
+      _datePreset = key;
+      switch (key) {
+        case 'today':
+          _fromDateTime = todayStart;
+          _toDateTime = todayEnd;
+          break;
+        case 'week':
+          _fromDateTime =
+              todayStart.subtract(Duration(days: todayStart.weekday % 7));
+          _toDateTime = todayEnd;
+          break;
+        case 'month':
+          _fromDateTime = DateTime(now.year, now.month, 1, 0, 0, 0);
+          _toDateTime = todayEnd;
+          break;
+        default:
+          _fromDateTime = null;
+          _toDateTime = null;
+          break;
+      }
+    });
+  }
+
+  Future<void> _pickDateTimeBoundary({required bool isFrom}) async {
+    final now = DateTime.now();
+    final initial = isFrom
+        ? (_fromDateTime ?? DateTime(now.year, now.month, now.day, 0, 0))
+        : (_toDateTime ?? DateTime(now.year, now.month, now.day, 23, 59));
+    final picked = await AppDateTimePicker.show(
+      context: context,
+      initial: initial,
+      firstDate: DateTime(2015),
+      lastDate: DateTime(2100),
+      mode: AppDateTimeMode.dateTime,
+      minuteStep: 1,
+      title: isFrom ? 'From Date & Time' : 'To Date & Time',
+    );
+    if (picked == null || !mounted) return;
+    _applyFilter(() {
+      _datePreset = 'custom';
+      if (isFrom) {
+        _fromDateTime = DateTime(
+            picked.year, picked.month, picked.day, picked.hour, picked.minute);
+      } else {
+        _toDateTime = DateTime(picked.year, picked.month, picked.day,
+            picked.hour, picked.minute, 59);
+      }
+    });
+  }
+
+  Future<void> _handleExportExcel() async {
+    final l10n = AppLocalizations.of(context);
+    final rowsToExport = List<AccountLedgerEntry>.from(_filtered);
+    if (rowsToExport.isEmpty) {
+      ToastService.show(
+        title: 'Nothing to export',
+        message: 'No Account Book entries match the current filters.',
+        type: ToastType.warning,
+      );
+      return;
+    }
+
+    setState(() => _isExporting = true);
+    try {
+      final savedPath = await exportAccountBookToExcel(
+        entries: rowsToExport,
+        selectedTab: _selectedTab,
+        selectedModules: _selectedModules,
+        selectedCollectors: _selectedCollectors,
+        selectedTypes: _selectedTypes,
+        fromDateTime: _fromDateTime,
+        toDateTime: _toDateTime,
+        searchQuery: _searchQuery,
+      );
+      if (!mounted) return;
+      final suffix = savedPath != null && savedPath.isNotEmpty
+          ? ' ($savedPath)'
+          : '';
+      ToastService.show(
+        title: l10n.reportsExportCompleteTitle,
+        message:
+            'Downloaded ${rowsToExport.length} filtered entr${rowsToExport.length == 1 ? 'y' : 'ies'}$suffix',
+        type: ToastType.success,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ToastService.show(
+        title: l10n.reportsExportFailedTitle,
+        message: e.toString(),
+        type: ToastType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
   }
 
   Widget _buildBulkDeleteButton() {
@@ -1245,12 +1687,20 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
   }
 
   Widget _buildModuleChip(_ModuleFilterDef def, AppLocalizations l10n) {
-    final isSelected = _selectedModule == def.key;
+    final isSelected = def.key == 'all'
+        ? _selectedModules.isEmpty
+        : _selectedModules.contains(def.key);
     return InkWell(
       onTap: () {
-        if (_selectedModule != def.key) {
-          _applyFilter(() => _selectedModule = def.key);
-        }
+        _applyFilter(() {
+          if (def.key == 'all') {
+            _selectedModules.clear();
+          } else if (_selectedModules.contains(def.key)) {
+            _selectedModules.remove(def.key);
+          } else {
+            _selectedModules.add(def.key);
+          }
+        });
       },
       borderRadius: BorderRadius.circular(20),
       child: Container(
@@ -1336,6 +1786,14 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
     final list = _pageItems;
 
     if (list.isEmpty) {
+      final hasFilter = _transactions.isNotEmpty &&
+          (_searchQuery.trim().isNotEmpty ||
+              _selectedTab != 'All Entries' ||
+              _selectedModules.isNotEmpty ||
+              _selectedCollectors.isNotEmpty ||
+              _selectedTypes.isNotEmpty ||
+              _fromDateTime != null ||
+              _toDateTime != null);
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
         child: Container(
@@ -1351,15 +1809,19 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
                   color: const Color(0xFFEEF2FF),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Icon(
-                  Icons.menu_book_outlined,
+                child: Icon(
+                  hasFilter
+                      ? Icons.search_off_outlined
+                      : Icons.menu_book_outlined,
                   size: 36,
-                  color: Color(0xFF6366F1),
+                  color: const Color(0xFF6366F1),
                 ),
               ),
               const SizedBox(height: 16),
               Text(
-                l10n.accountEmptyStateTitle,
+                hasFilter
+                    ? 'No Matching Entries'
+                    : l10n.accountEmptyStateTitle,
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -1368,11 +1830,38 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                l10n.accountEmptyStateBody,
+                hasFilter
+                    ? (_searchQuery.trim().isNotEmpty
+                        ? 'No entries matched "${_searchQuery.trim()}". Check the spelling (e.g. "Ragul") or clear filters.'
+                        : 'No entries matched the selected tab/module filters.')
+                    : l10n.accountEmptyStateBody,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                     fontSize: 12, color: Colors.black54, height: 1.4),
               ),
+              if (hasFilter) ...[
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    _searchController.clear();
+                    _searchDebounce?.cancel();
+                    setState(() {
+                      _searchQuery = '';
+                      _selectedTab = 'All Entries';
+                      _selectedModules.clear();
+                      _selectedCollectors.clear();
+                      _selectedTypes.clear();
+                      _fromDateTime = null;
+                      _toDateTime = null;
+                      _datePreset = 'all';
+                      _pageIndex = 0;
+                      _refilter();
+                    });
+                  },
+                  icon: const Icon(Icons.clear, size: 16),
+                  label: const Text('Clear Filters'),
+                ),
+              ],
             ],
           ),
         ),
@@ -1423,8 +1912,20 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
                   })
               : null,
           cells: [
-            DataCell(Text(tx.displayDate,
-                style: const TextStyle(color: Colors.black54, fontSize: 13))),
+            DataCell(Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tx.displayDate,
+                    style:
+                        const TextStyle(color: Colors.black54, fontSize: 13)),
+                if (tx.displayTime.isNotEmpty)
+                  Text(tx.displayTime,
+                      style: const TextStyle(
+                          color: Colors.black38, fontSize: 11)),
+              ],
+            )),
             DataCell(Container(
               width: 240,
               // DataTable pads cells horizontally only, so a row sized to its
@@ -1615,6 +2116,7 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
               ),
             ),
           ),
+          _buildFilteredTotalsBar(),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
@@ -1627,12 +2129,107 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
     );
   }
 
+  Widget _buildFilteredTotalsBar() {
+    var totalInflow = 0.0;
+    var totalOutflow = 0.0;
+    for (final tx in _filtered) {
+      if (tx.isPositive) {
+        totalInflow += tx.amount;
+      } else {
+        totalOutflow += tx.amount;
+      }
+    }
+    final netTotal = totalInflow - totalOutflow;
+    final fmt = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: 2,
+    );
+    String signedFmt(double v) =>
+        '${v < 0 ? '-' : ''}${fmt.format(v.abs())}';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFAF8F3),
+        border: Border(top: BorderSide(color: Colors.grey.shade200)),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 16,
+        runSpacing: 8,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.summarize_outlined,
+                  size: 16, color: Color(0xFFB8860B)),
+              const SizedBox(width: 6),
+              Text(
+                'Filtered Total (${_filtered.length} ${_filtered.length == 1 ? 'entry' : 'entries'})',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Inflow: + ${fmt.format(totalInflow)}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF16A34A),
+                ),
+              ),
+              Text(
+                'Outflow: - ${fmt.format(totalOutflow)}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFDC2626),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: netTotal >= 0
+                      ? const Color(0xFFDCFCE7)
+                      : const Color(0xFFFEE2E2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Total: ${signedFmt(netTotal)}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: netTotal >= 0
+                        ? const Color(0xFF15803D)
+                        : const Color(0xFFB91C1C),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   /// "Showing 51-100 of 1,234" plus rows-per-page and page navigation.
   Widget _buildPager(int shownCount, AppLocalizations l10n) {
-    final firstRow = _pageIndex * _pageSize;
+    final firstRow = _pageSize <= 0 ? 0 : _pageIndex * _pageSize;
     final total = _filtered.length;
-    final canGoBack = _pageIndex > 0;
-    final canGoForward = _pageIndex < _pageCount - 1;
+    final canGoBack = _pageSize > 0 && _pageIndex > 0;
+    final canGoForward = _pageSize > 0 && _pageIndex < _pageCount - 1;
 
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -1668,7 +2265,10 @@ class _AccountBookScreenState extends State<AccountBookScreen> {
                   value: _pageSize,
                   items: [
                     for (final size in _pageSizes)
-                      DropdownMenuItem(value: size, child: Text('$size')),
+                      DropdownMenuItem(
+                        value: size,
+                        child: Text(size == 0 ? 'All' : '$size'),
+                      ),
                   ],
                   onChanged: _changePageSize,
                 ),

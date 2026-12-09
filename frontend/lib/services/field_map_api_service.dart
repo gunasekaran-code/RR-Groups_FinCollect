@@ -1,8 +1,9 @@
 import '../models/agent_collection.dart';
 import '../models/agent_map_point.dart';
 import '../models/customer.dart';
+import '../models/loan_record.dart';
+import '../models/repayment_installment.dart';
 import 'agent_api_service.dart';
-import 'agent_collection_api_service.dart';
 import 'api_client.dart';
 import 'customer_api_service.dart';
 import 'session_service.dart';
@@ -21,64 +22,152 @@ class AdminAgentMapResult {
 
 class FieldMapApiService {
   FieldMapApiService._();
+  static String _dayKey(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  static double _r2(double n) => (n * 100).roundToDouble() / 100;
+
   static Future<AgentRouteResult> fetchAgentRoute() async {
     final user = SessionService.instance.currentUser;
     final agentId = user?.userId ?? '';
+    final now = DateTime.now();
+    final today = _dayKey(now);
 
-    final Future<List<AgentCustomerGroup>> groupsFuture =
-        AgentCollectionApiService.fetchAssignedCollectionGroups();
-    final customersFuture = CustomerApiService().fetchAll();
-    final todayStatsFuture = _fetchTodayCollectionStats(agentId);
+    final results = await Future.wait([
+      ApiClient.instance.list('loans', query: {
+        'status': 'in.(active,overdue)',
+        if (agentId.isNotEmpty) 'assigned_agent': 'eq.$agentId',
+      }),
+      ApiClient.instance.list('repayment_schedule',
+          query: {'status': 'neq.paid', 'due_date': 'lte.$today'}),
+      ApiClient.instance
+          .list('collections', query: {'collection_date': 'eq.$today'}),
+      CustomerApiService().fetchAll(),
+      _fetchTodayCollectionStats(agentId),
+    ]);
 
-    final List<AgentCustomerGroup> groups = await groupsFuture;
-    final customers = await customersFuture;
-    final todayStats = await todayStatsFuture;
+    final loans =
+        (results[0] as List<Map<String, dynamic>>).map(LoanRecord.fromJson).toList();
+    final schedules = (results[1] as List<Map<String, dynamic>>)
+        .map(RepaymentInstallment.fromJson);
+    final todayCollectionRows = results[2] as List<Map<String, dynamic>>;
+    final customers = results[3] as List<Customer>;
+    final todayStats = results[4] as _TodayStats;
 
     final customerById = <String, Customer>{
       for (final c in customers)
         if (c.id.isNotEmpty) c.id: c,
     };
 
-    final stops = groups.map((g) {
-      final customer = customerById[g.customerId];
-      final code = (customer?.customerId.trim().isNotEmpty ?? false)
-          ? customer!.customerId
-          : (g.loanNumbers.isNotEmpty ? g.loanNumbers.first : g.customerId);
-      final address = (customer?.address?.trim().isNotEmpty ?? false)
-          ? customer!.address
-          : g.address;
-      final mobile = (customer?.mobile?.trim().isNotEmpty ?? false)
-          ? customer!.mobile
-          : g.contactPhone;
+    final openByLoan = <String, List<RepaymentInstallment>>{};
+    for (final row in schedules) {
+      if (row.loanId.isEmpty || row.status == 'paid' || row.balance <= 0) {
+        continue;
+      }
+      openByLoan.putIfAbsent(row.loanId, () => []).add(row);
+    }
 
-      return AgentStop(
-        customerId: g.customerId,
-        code: code,
-        name: g.customerName,
-        mobile: mobile,
-        address: address,
-        latitude: customer?.latitude,
-        longitude: customer?.longitude,
-        pendingAmount: g.totalDueWithPenalty,
-        overdue: g.hasOverdue,
-        itemCount: g.items.length,
-      );
-    }).toList();
+    final collectedTodayByLoan = <String, double>{};
+    for (final row in todayCollectionRows) {
+      final loanId = row['loan_id']?.toString() ?? '';
+      if (loanId.isEmpty) continue;
+      collectedTodayByLoan[loanId] =
+          (collectedTodayByLoan[loanId] ?? 0) + _toDouble(row['collection_amount']);
+    }
 
-    stops.sort((a, b) {
-      if (a.overdue != b.overdue) return a.overdue ? -1 : 1;
-      return b.pendingAmount.compareTo(a.pendingAmount);
+    final stopEntries = <({AgentStop stop, String? oldestDue})>[];
+    var completedCount = 0;
+
+    for (final loan in loans) {
+      final status = loan.status.toLowerCase();
+      if (status != 'active' && status != 'overdue') continue;
+
+      var dueToday = 0.0;
+      var overdueAmt = 0.0;
+      var rowPenalty = 0.0;
+      var dueCount = 0;
+      var overdueCount = 0;
+      String? oldestDue;
+
+      for (final row in openByLoan[loan.id] ?? const <RepaymentInstallment>[]) {
+        final due = row.dueDate == null ? '' : _dayKey(row.dueDate!);
+        if (due.isEmpty || due.compareTo(today) > 0) continue;
+        rowPenalty += row.penaltyAmount;
+        if (due == today) {
+          dueToday += row.balance;
+          dueCount++;
+        } else {
+          overdueAmt += row.balance;
+          overdueCount++;
+        }
+        if (oldestDue == null || due.compareTo(oldestDue) < 0) oldestDue = due;
+      }
+
+      final type = parseLoanCollectionType(loan.collectionType);
+      final appliesPenalty = type == LoanCollectionType.weekly ||
+          type == LoanCollectionType.monthlyEmi ||
+          type == LoanCollectionType.monthlyInterest;
+      final penalty = appliesPenalty
+          ? (loan.penaltyAmount != 0 ? loan.penaltyAmount : rowPenalty)
+          : 0.0;
+      final remaining = _r2(dueToday + overdueAmt + penalty);
+      final collectedToday = _r2(collectedTodayByLoan[loan.id] ?? 0);
+
+      if (remaining <= 0 && collectedToday <= 0) continue;
+      if (remaining <= 0) {
+        completedCount++;
+        continue;
+      }
+
+      final customerId = loan.customerId ?? '';
+      final customer = customerById[customerId];
+      final code = loan.loanNumber.trim().isNotEmpty
+          ? loan.loanNumber.trim()
+          : ((customer?.customerId.trim().isNotEmpty ?? false)
+              ? customer!.customerId
+              : loan.id);
+      final isOverdue = overdueCount > 0 || overdueAmt > 0 || penalty > 0;
+
+      stopEntries.add((
+        stop: AgentStop(
+          customerId: customerId.isNotEmpty ? customerId : loan.id,
+          code: code,
+          name: loan.customerName,
+          mobile: customer?.mobile,
+          address: customer?.address,
+          latitude: customer?.latitude,
+          longitude: customer?.longitude,
+          pendingAmount: remaining,
+          penaltyAmount: _r2(penalty),
+          overdue: isOverdue,
+          itemCount: dueCount + overdueCount,
+        ),
+        oldestDue: oldestDue,
+      ));
+    }
+
+    stopEntries.sort((a, b) {
+      if (a.stop.overdue != b.stop.overdue) return a.stop.overdue ? -1 : 1;
+      final ao = a.oldestDue;
+      final bo = b.oldestDue;
+      if (ao != null && bo != null && ao != bo) return ao.compareTo(bo);
+      final byAmount = b.stop.pendingAmount.compareTo(a.stop.pendingAmount);
+      if (byAmount != 0) return byAmount;
+      return a.stop.name.compareTo(b.stop.name);
     });
 
+    final stops = stopEntries.map((e) => e.stop).toList();
     final pendingAmount =
-        stops.fold<double>(0, (sum, s) => sum + s.pendingAmount);
+        _r2(stops.fold<double>(0, (sum, s) => sum + s.pendingAmount));
     final penaltyAmount =
-        groups.fold<double>(0, (sum, g) => sum + g.totalPenalty);
+        _r2(stops.fold<double>(0, (sum, s) => sum + s.penaltyAmount));
 
     return AgentRouteResult(
       summary: AgentRouteSummary(
         remaining: stops.length,
-        completedToday: todayStats.count,
+        completedToday: completedCount,
         pendingAmount: pendingAmount,
         penaltyAmount: penaltyAmount,
         collectedToday: todayStats.amount,

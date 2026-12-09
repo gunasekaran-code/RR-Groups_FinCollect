@@ -75,6 +75,8 @@ class AccountLedgerEntry {
   final String category;
   final DateTime? entryDate;
   final String? notes;
+  final String? collector;
+  final String? loanNumber;
   final DateTime? createdAt;
 
   /// Which part of the app this row came from: 'loan' | 'fund' | 'chit' |
@@ -98,6 +100,8 @@ class AccountLedgerEntry {
     this.category = 'General',
     this.entryDate,
     this.notes,
+    this.collector,
+    this.loanNumber,
     this.createdAt,
     this.module = 'ledger',
     this.isCustom = true,
@@ -118,12 +122,38 @@ class AccountLedgerEntry {
     ).format(amount);
     return '${isPositive ? '+' : '-'} $formatted';
   }
+  DateTime? get effectiveDateTime {
+    if (entryDate != null && createdAt != null) {
+      final sameDay = entryDate!.year == createdAt!.year &&
+          entryDate!.month == createdAt!.month &&
+          entryDate!.day == createdAt!.day;
+      return sameDay ? createdAt : entryDate;
+    }
+    return entryDate ?? createdAt;
+  }
+
   String get displayDate =>
       entryDate == null ? '' : DateFormat('d MMM yyyy').format(entryDate!);
+
+  String get displayTime {
+    final dt = createdAt;
+    if (dt == null) return '';
+    return DateFormat('hh:mm a').format(dt);
+  }
+
+  String get displayDateTime {
+    final d = displayDate;
+    final t = displayTime;
+    if (d.isEmpty) return t;
+    if (t.isEmpty) return d;
+    return '$d, $t';
+  }
+
   String get selectionKey => '$sourceTable:$id';
 
   factory AccountLedgerEntry.fromJson(Map<String, dynamic> json) {
     final category = json['category']?.toString() ?? 'General';
+    final notes = json['notes']?.toString();
     return AccountLedgerEntry(
       id: json['id']?.toString() ?? '',
       entryType: LedgerEntryType.normalize(
@@ -134,12 +164,29 @@ class AccountLedgerEntry {
       amount: _toDouble(json['amount']),
       category: category,
       entryDate: _toDate(json['entry_date'] ?? json['txn_date']),
-      notes: json['notes']?.toString(),
+      notes: notes,
+      collector: _collectorFromJson(json, notes),
+      loanNumber: json['loan_number']?.toString(),
       createdAt: _toDate(json['created_at']),
       module: json['module']?.toString() ?? _deriveModule(category),
       isCustom: _toBool(json['is_custom'], defaultValue: true),
       sourceTable: json['source_table']?.toString() ?? 'account_ledger',
     );
+  }
+
+  static String? _collectorFromJson(
+      Map<String, dynamic> json, String? notes) {
+    final direct =
+        (json['collector'] ?? json['agent_name'])?.toString().trim();
+    if (direct != null && direct.isNotEmpty) return direct;
+    if (notes != null && notes.isNotEmpty) {
+      final match = RegExp(r'(?:Collector|Agent):\s*([^|\n]+)',
+              caseSensitive: false)
+          .firstMatch(notes);
+      final extracted = match?.group(1)?.trim();
+      if (extracted != null && extracted.isNotEmpty) return extracted;
+    }
+    return null;
   }
 
   /// Mirrors the backend's CASE-based module tagging for account_ledger
@@ -189,6 +236,8 @@ class AccountLedgerEntry {
     String? category,
     DateTime? entryDate,
     String? notes,
+    String? collector,
+    String? loanNumber,
   }) {
     return AccountLedgerEntry(
       id: id,
@@ -198,9 +247,12 @@ class AccountLedgerEntry {
       category: category ?? this.category,
       entryDate: entryDate ?? this.entryDate,
       notes: notes ?? this.notes,
+      collector: collector ?? this.collector,
+      loanNumber: loanNumber ?? this.loanNumber,
       createdAt: createdAt,
       module: module,
       isCustom: isCustom,
+      sourceTable: sourceTable,
     );
   }
 
@@ -225,7 +277,11 @@ class AccountLedgerSummary {
     required this.fundDeposits,
     required this.chitCollected,
     required this.customCashIn,
+    required this.otherCashIn,
     required this.customCashOut,
+    required this.otherCashOut,
+    required this.chitPayouts,
+    required this.fundPayouts,
     required this.cashInHand,
     required this.totalLoanOutstanding,
     required this.chitPendingAmount,
@@ -239,7 +295,11 @@ class AccountLedgerSummary {
   final double fundDeposits;
   final double chitCollected;
   final double customCashIn;
+  final double otherCashIn;
   final double customCashOut;
+  final double otherCashOut;
+  final double chitPayouts;
+  final double fundPayouts;
   final double cashInHand;
   final double totalLoanOutstanding;
   final double chitPendingAmount;
@@ -249,14 +309,33 @@ class AccountLedgerSummary {
   final double netBalance;
 
   double get customCashNet => customCashIn - customCashOut;
+  double get otherCashNet => otherCashIn - otherCashOut;
 
   factory AccountLedgerSummary.fromJson(Map<String, dynamic> json) {
+    final customCashIn = _value(json, 'customCashIn');
+    final chitCollected = _value(json, 'chitCollected');
+    final customCashOut = _value(json, 'customCashOut');
+    final chitPayouts = _value(json, 'chitPayouts');
+    final fundPayouts = _value(json, 'fundPayouts');
+    final hasOtherIn =
+        json.containsKey('otherCashIn') || json.containsKey('other_cash_in');
+    final hasOtherOut =
+        json.containsKey('otherCashOut') || json.containsKey('other_cash_out');
+
     return AccountLedgerSummary(
       loanCollections: _value(json, 'loanCollections'),
       fundDeposits: _value(json, 'fundDeposits'),
-      chitCollected: _value(json, 'chitCollected'),
-      customCashIn: _value(json, 'customCashIn'),
-      customCashOut: _value(json, 'customCashOut'),
+      chitCollected: chitCollected,
+      customCashIn: customCashIn,
+      otherCashIn: hasOtherIn
+          ? _value(json, 'otherCashIn')
+          : customCashIn - chitCollected,
+      customCashOut: customCashOut,
+      otherCashOut: hasOtherOut
+          ? _value(json, 'otherCashOut')
+          : customCashOut - chitPayouts - fundPayouts,
+      chitPayouts: chitPayouts,
+      fundPayouts: fundPayouts,
       cashInHand: _value(json, 'cashInHand'),
       totalLoanOutstanding: _value(json, 'totalLoanOutstanding'),
       chitPendingAmount: _value(json, 'chitPendingAmount'),

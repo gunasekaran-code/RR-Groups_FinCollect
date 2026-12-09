@@ -896,7 +896,7 @@
   "accountBreakdownFundPending": "Fund Pending",
   "accountBreakdownCustomMoneyLent": "Custom Money Lent",
 
-  "accountSearchHint": "Search by title or category...",
+  "accountSearchHint": "Search by title, loan no, collector: name, or category...",
 
   "accountLoadFailedTitle": "Failed to Load Entries",
 

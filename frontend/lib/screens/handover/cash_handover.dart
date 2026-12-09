@@ -4,6 +4,7 @@ import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/app_heading.dart';
+import '../../widgets/app_dropdown.dart';
 import '../../widgets/agent_dropdown.dart';
 import '../../models/cash_handover.dart';
 import '../../services/cash_handover_api_service.dart';
@@ -96,6 +97,10 @@ class _CashHandoverScreenState extends State<CashHandoverScreen> {
   List<AgentSettlement> _settlements = [];
   List<HandoverRecord> _history = [];
 
+  final TextEditingController _historySearchController = TextEditingController();
+  String _historySearchQuery = '';
+  String _selectedHistoryAgent = '';
+
   bool get _isAgentView =>
       SessionService.instance.currentUser?.role == UserRole.agent;
 
@@ -116,6 +121,111 @@ class _CashHandoverScreenState extends State<CashHandoverScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadData();
     });
+  }
+
+  @override
+  void dispose() {
+    _historySearchController.dispose();
+    super.dispose();
+  }
+
+  List<String> get _historyAgentOptions {
+    final names = <String>{
+      for (final a in _agents)
+        if (a.name.trim().isNotEmpty) a.name.trim(),
+      for (final h in _history)
+        if (h.agentName.trim().isNotEmpty) h.agentName.trim(),
+    };
+    return names.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  }
+
+  List<HandoverRecord> _filteredHistoryRecords(String selectedAgent) {
+    if (_isAgentView) return _history;
+    final query = _historySearchQuery.trim().toLowerCase();
+    return _history.where((h) {
+      if (selectedAgent.isNotEmpty &&
+          h.agentName.trim().toLowerCase() != selectedAgent.toLowerCase()) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return h.agentName.toLowerCase().contains(query) ||
+          formatDate(h.date).toLowerCase().contains(query) ||
+          (h.notes ?? '').toLowerCase().contains(query) ||
+          h.totalAmount.toStringAsFixed(0).contains(query);
+    }).toList();
+  }
+
+  Widget _buildHistoryFilterBar({
+    required bool tablet,
+    required List<String> agentOptions,
+    required String selectedAgent,
+  }) {
+    final searchField = TextField(
+      controller: _historySearchController,
+      onChanged: (value) => setState(() => _historySearchQuery = value),
+      decoration: InputDecoration(
+        hintText: 'Search by agent name...',
+        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+        suffixIcon: _historySearchQuery.isNotEmpty
+            ? IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  _historySearchController.clear();
+                  setState(() => _historySearchQuery = '');
+                },
+              )
+            : null,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.kBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.kBorder),
+        ),
+        filled: true,
+        fillColor: Colors.white.withOpacity(0.75),
+      ),
+    );
+
+    final agentDropdown = AppDropdown<String>(
+      value: selectedAgent,
+      dense: true,
+      prefixIcon: Icons.person_search_outlined,
+      items: [
+        const DropdownMenuItem(value: '', child: Text('All Agents')),
+        for (final name in agentOptions)
+          DropdownMenuItem(
+            value: name,
+            child: Text(name, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) => setState(() => _selectedHistoryAgent = v ?? ''),
+    );
+
+    if (tablet) {
+      return Row(
+        children: [
+          Expanded(child: searchField),
+          const SizedBox(width: 12),
+          SizedBox(width: 220, child: agentDropdown),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        searchField,
+        const SizedBox(height: 10),
+        agentDropdown,
+      ],
+    );
   }
 
   Future<void> _loadData() async {
@@ -500,48 +610,99 @@ class _CashHandoverScreenState extends State<CashHandoverScreen> {
                           Container(
                             padding: EdgeInsets.all(narrow ? 14 : 20),
                             decoration: AppGlass.decoration(context, radius: 20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l10n.handoverHistoryTitle,
-                                  style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.kTextDark,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                if (_history.isEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 20),
-                                    child: Center(
-                                      child: Text(
-                                        l10n.handoverHistoryEmpty,
-                                        style: const TextStyle(
-                                            color: AppColors.kTextMuted),
+                            child: Builder(
+                              builder: (context) {
+                                final agentOptions = _historyAgentOptions;
+                                final selectedAgent =
+                                    agentOptions.contains(_selectedHistoryAgent)
+                                        ? _selectedHistoryAgent
+                                        : '';
+                                final visibleHistory =
+                                    _filteredHistoryRecords(selectedAgent);
+
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      l10n.handoverHistoryTitle,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.kTextDark,
                                       ),
                                     ),
-                                  )
-                                else
-                                  ..._history.map(
-                                    (h) => Padding(
-                                      padding:
-                                          const EdgeInsets.only(bottom: 4),
-                                      child: _HistoryTile(
-                                        record: h,
-                                        canManage: _canManageRecords,
-                                        narrow: narrow,
-                                        onEdit: () =>
-                                            _openRecordHandoverDialog(
-                                                existing: h),
-                                        onVerify: () => _verifyRecord(h),
-                                        onDelete: () => _deleteRecord(h),
+                                    if (!_isAgentView) ...[
+                                      const SizedBox(height: 12),
+                                      _buildHistoryFilterBar(
+                                        tablet: tablet,
+                                        agentOptions: agentOptions,
+                                        selectedAgent: selectedAgent,
                                       ),
-                                    ),
-                                  ),
-                              ],
+                                    ],
+                                    const SizedBox(height: 12),
+                                    if (_history.isEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 20),
+                                        child: Center(
+                                          child: Text(
+                                            l10n.handoverHistoryEmpty,
+                                            style: const TextStyle(
+                                                color: AppColors.kTextMuted),
+                                          ),
+                                        ),
+                                      )
+                                    else if (visibleHistory.isEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 20),
+                                        child: Center(
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Text(
+                                                'No handover records match your filter.',
+                                                style: TextStyle(
+                                                    color:
+                                                        AppColors.kTextMuted),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              TextButton(
+                                                onPressed: () {
+                                                  _historySearchController
+                                                      .clear();
+                                                  setState(() {
+                                                    _historySearchQuery = '';
+                                                    _selectedHistoryAgent = '';
+                                                  });
+                                                },
+                                                child:
+                                                    const Text('Clear filters'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      ...visibleHistory.map(
+                                        (h) => Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 4),
+                                          child: _HistoryTile(
+                                            record: h,
+                                            canManage: _canManageRecords,
+                                            narrow: narrow,
+                                            onEdit: () =>
+                                                _openRecordHandoverDialog(
+                                                    existing: h),
+                                            onVerify: () => _verifyRecord(h),
+                                            onDelete: () => _deleteRecord(h),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ],

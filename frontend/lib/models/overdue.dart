@@ -13,6 +13,8 @@ class OverdueAccount {
     required this.status,
     required this.overdueInstallments,
     required this.overdueAmount,
+    this.penaltyAmount = 0,
+    double? totalDueWithPenalty,
     required this.earliestDueDate,
     required this.daysOverdue,
     this.agentName,
@@ -21,7 +23,7 @@ class OverdueAccount {
     this.address,
     this.followUpNote,
     this.followUpDate,
-  });
+  }) : totalDueWithPenalty = totalDueWithPenalty ?? (overdueAmount + penaltyAmount);
 
   final int loanId;
   final String loanNumber;
@@ -33,6 +35,8 @@ class OverdueAccount {
   final String status;
   final int overdueInstallments;
   final double overdueAmount;
+  final double penaltyAmount;
+  final double totalDueWithPenalty;
   final DateTime? earliestDueDate;
   final int daysOverdue;
   final String? agentName;
@@ -58,6 +62,16 @@ class OverdueAccount {
   }
 
   factory OverdueAccount.fromJson(Map<String, dynamic> json) {
+    final overdueAmt = _asDouble(json['overdue_amount']);
+    final penaltyAmt = _asDouble(
+      json['penalty_amount'] ??
+          json['loan_penalty_amount'] ??
+          json['accrued_penalty'],
+    );
+    final totalWithPenalty = json['total_due_with_penalty'] != null
+        ? _asDouble(json['total_due_with_penalty'])
+        : overdueAmt + penaltyAmt;
+
     return OverdueAccount(
       loanId: _asInt(json['loan_id']),
       loanNumber: json['loan_number']?.toString() ?? '',
@@ -68,7 +82,9 @@ class OverdueAccount {
       outstandingBalance: _asDouble(json['outstanding_balance']),
       status: json['status']?.toString() ?? '',
       overdueInstallments: _asInt(json['overdue_installments']),
-      overdueAmount: _asDouble(json['overdue_amount']),
+      overdueAmount: overdueAmt,
+      penaltyAmount: penaltyAmt,
+      totalDueWithPenalty: totalWithPenalty,
       earliestDueDate: _asDate(json['earliest_due_date']),
       daysOverdue: _asInt(json['days_overdue']),
       agentName: json['agent_name']?.toString(),

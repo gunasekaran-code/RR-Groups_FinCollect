@@ -134,8 +134,11 @@ List<OverdueAccount> get _filtered {
   }).toList();
 }
 
-  double get _totalOverdueAmount =>
-      _accounts.fold(0, (sum, a) => sum + a.overdueAmount);
+  double get _totalDefaultPenalties =>
+      _accounts.fold(0, (sum, a) => sum + a.penaltyAmount);
+
+  double get _totalOverdueWithPenalty =>
+      _accounts.fold(0, (sum, a) => sum + a.totalDueWithPenalty);
 
   double get _avgDaysOverdue {
     if (_accounts.isEmpty) return 0;
@@ -376,12 +379,13 @@ List<OverdueAccount> get _filtered {
               sub: l10n.overdueStatTotalSub,
             ),
             _StatCard(
-              icon: Icons.phone_in_talk_outlined,
+              icon: Icons.error_outline_rounded,
               iconBg: const Color(0xFFFEE2E2),
               iconColor: AppColors.kDanger,
-              label: l10n.overdueStatAmountLabel,
-              value: formatIndianCurrency(_totalOverdueAmount),
-              sub: l10n.overdueStatAmountSub,
+              label: 'TOTAL OVERDUE (INC. PENALTY)',
+              value: formatIndianCurrency(_totalOverdueWithPenalty),
+              sub:
+                  'Includes ${formatIndianCurrency(_totalDefaultPenalties)} default penalties',
             ),
             _StatCard(
               icon: Icons.notifications_active_outlined,

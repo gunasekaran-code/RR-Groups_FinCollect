@@ -1940,7 +1940,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountBreakdownCustomMoneyLent => 'Custom Money Lent';
 
   @override
-  String get accountSearchHint => 'Search by title or category...';
+  String get accountSearchHint =>
+      'Search by title, loan no, collector: name, or category...';
 
   @override
   String get accountLoadFailedTitle => 'Failed to Load Entries';

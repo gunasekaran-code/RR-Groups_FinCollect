@@ -8,6 +8,7 @@ import '../../services/collection_api_service.dart';
 import '../../services/loan_service.dart';
 import '../../services/api_client.dart';
 import '../../services/agent_collection_api_service.dart';
+import '../../services/session_service.dart';
 import '../../models/customer.dart';
 import '../../models/loan_record.dart';
 import '../../models/repayment_installment.dart';
@@ -160,6 +161,7 @@ class DueTodaySheet {
         }
         if (oldest == null || due.compareTo(oldest) < 0) oldest = due;
       }
+      
       final penalty =
           loan.penaltyAmount != 0 ? loan.penaltyAmount : rowPenalty;
       final collected = _r2(collectedTodayByLoan[loan.id] ?? 0);
@@ -607,10 +609,36 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     );
   }
 
+  String? _resolveAgentIdForName(String? agentName, {String? existingAgentId, String? existingAgentName}) {
+    final name = (agentName ?? '').trim();
+    if (name.isEmpty || name.toLowerCase() == 'unassigned') return null;
+    final norm = name.toLowerCase();
+    for (final entry in _agentNameById.entries) {
+      if (entry.value.trim().toLowerCase() == norm) return entry.key;
+    }
+    final user = SessionService.instance.currentUser;
+    if (user != null &&
+        user.name.trim().toLowerCase() == norm &&
+        user.userId.trim().isNotEmpty) {
+      return user.userId.trim();
+    }
+    if (existingAgentId != null &&
+        existingAgentId.isNotEmpty &&
+        existingAgentName?.trim().toLowerCase() == norm) {
+      return existingAgentId;
+    }
+    return null;
+  }
+
   // NEW: build the JSON payload the CollectionController expects and POST it
   Future<void> _createCollectionOnBackend(Map<String, String> record) async {
     final l10n = AppLocalizations.of(context);
     try {
+      final resolvedAgentId = _resolveAgentIdForName(
+        record['agent'],
+        existingAgentId: record['agent_id'],
+        existingAgentName: record['agent'],
+      );
       final payload = {
         'receipt_number': record['receipt'],
         'customer_id': record['customer_id'],
@@ -622,7 +650,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         'penalty_amount': _parseAmount(record['penalty_amount'] ?? '0'),
         'payment_method': _apiMethodValue(record['method'] ?? 'Cash'),
         'collection_date': _toIsoDate(record['date']),
-        'agent_id': record['agent_id'],
+        'agent_id': resolvedAgentId,
         'agent_name': record['agent'],
         'notes': record['notes'],
         if (record['payment_screenshot'] != null)
@@ -660,6 +688,11 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       return;
     }
     try {
+      final resolvedAgentId = _resolveAgentIdForName(
+        updated['agent'],
+        existingAgentId: original['agent_id'],
+        existingAgentName: original['agent'],
+      );
       final payload = {
         'receipt_number': updated['receipt'],
         'customer_id': updated['customer_id'],
@@ -673,7 +706,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           'penalty_amount': _parseAmount(updated['penalty_amount']!),
         'payment_method': _apiMethodValue(updated['method'] ?? 'Cash'),
         'collection_date': _toIsoDate(updated['date']),
-        'agent_id': updated['agent_id'],
+        'agent_id': resolvedAgentId,
         'agent_name': updated['agent'],
         'notes': updated['notes'],
         if (updated['payment_screenshot'] != null)
@@ -1869,7 +1902,10 @@ class _AddCollectionDialogState extends State<AddCollectionDialog> {
       'date': selectedDate,
       'method': _paymentMethod,
       'agent': _agent ?? 'Unassigned',
-      if (_selectedLoan?.agentId != null) 'agent_id': _selectedLoan!.agentId!,
+      if (_selectedLoan?.agentId != null &&
+          _agent?.trim().toLowerCase() ==
+              _selectedLoan!.agentName.trim().toLowerCase())
+        'agent_id': _selectedLoan!.agentId!,
       'status': _isEdit ? widget.existing!['status']! : 'Collected',
       if (_presetPenalty != null)
         'penalty_amount':

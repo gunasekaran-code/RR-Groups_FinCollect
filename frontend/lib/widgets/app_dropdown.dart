@@ -45,6 +45,18 @@ class AppDropdown<T> extends StatefulWidget {
   /// Optional icon before the value, e.g. a clock for a time picker.
   final IconData? prefixIcon;
 
+  /// Non-null when created via [AppDropdown.multi].
+  final Set<T>? selectedValues;
+
+  /// Called when items are toggled in [AppDropdown.multi].
+  final ValueChanged<Set<T>>? onMultiChanged;
+
+  /// Label for the "clear / all" option and empty selection in [AppDropdown.multi].
+  final String allLabel;
+
+  /// Formatter for multi-selection label when 2+ items are chosen.
+  final String Function(int count)? multiSummary;
+
   const AppDropdown({
     super.key,
     required this.value,
@@ -58,7 +70,29 @@ class AppDropdown<T> extends StatefulWidget {
     this.maxMenuHeight = 280,
     this.dense = false,
     this.prefixIcon,
-  });
+  })  : selectedValues = null,
+        onMultiChanged = null,
+        allLabel = 'All',
+        multiSummary = null;
+
+  /// Multi-select dropdown matching [AppDropdown]'s attached portal look.
+  const AppDropdown.multi({
+    super.key,
+    required Set<T> this.selectedValues,
+    required this.items,
+    required this.onMultiChanged,
+    this.allLabel = 'All',
+    this.multiSummary,
+    this.hintText,
+    this.labelText,
+    this.isExpanded = true,
+    this.contentPadding,
+    this.maxMenuHeight = 280,
+    this.dense = false,
+    this.prefixIcon,
+  })  : value = null,
+        onChanged = null,
+        validator = null;
 
   @override
   State<AppDropdown<T>> createState() => _AppDropdownState<T>();
@@ -90,13 +124,15 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
   /// The form field's state, for reporting a pick.
   FormFieldState<T>? _field;
 
-  bool get _enabled => widget.onChanged != null;
+  bool get _isMulti => widget.selectedValues != null;
+  bool get _enabled =>
+      _isMulti ? widget.onMultiChanged != null : widget.onChanged != null;
   bool get _open => _portal.isShowing;
 
   void _toggle() => _open ? _close() : _show();
 
   void _show() {
-    if (!_enabled || widget.items.isEmpty) return;
+    if (!_enabled || (widget.items.isEmpty && !_isMulti)) return;
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
 
@@ -131,10 +167,31 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
     widget.onChanged?.call(value);
   }
 
-  double _menuHeight() => math.min(
-        widget.items.length * _itemHeight + _menuPadding * 2,
-        widget.maxMenuHeight,
-      );
+  void _clearMulti() {
+    _close();
+    widget.onMultiChanged?.call(<T>{});
+  }
+
+  void _toggleMulti(T? value) {
+    if (value == null) {
+      _clearMulti();
+      return;
+    }
+    final next = Set<T>.from(widget.selectedValues ?? const {});
+    if (!next.add(value)) {
+      next.remove(value);
+    }
+    widget.onMultiChanged?.call(next);
+    if (mounted) setState(() {});
+  }
+
+  double _menuHeight() {
+    final count = widget.items.length + (_isMulti ? 1 : 0);
+    return math.min(
+      count * _itemHeight + _menuPadding * 2,
+      widget.maxMenuHeight,
+    );
+  }
 
   double _fieldHeight(RenderBox box) {
     final decorator = _decoratorKey.currentContext?.findRenderObject();
@@ -226,9 +283,31 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
         : const BorderRadius.vertical(top: Radius.circular(_radius));
     final radius = open ? openRadius : BorderRadius.circular(_radius);
 
-    DropdownMenuItem<T>? current;
-    for (final item in widget.items) {
-      if (item.value == field.value) current = item;
+    Widget? displayChild;
+    if (_isMulti) {
+      final selectedSet = widget.selectedValues!;
+      if (selectedSet.isEmpty) {
+        displayChild = Text(widget.allLabel);
+      } else if (selectedSet.length == 1) {
+        final only = selectedSet.first;
+        DropdownMenuItem<T>? match;
+        for (final item in widget.items) {
+          if (item.value == only) {
+            match = item;
+            break;
+          }
+        }
+        displayChild = match?.child ?? Text('$only');
+      } else {
+        displayChild = Text(
+          widget.multiSummary?.call(selectedSet.length) ??
+              '${selectedSet.length} selected',
+        );
+      }
+    } else {
+      for (final item in widget.items) {
+        if (item.value == field.value) displayChild = item.child;
+      }
     }
     final textStyle = theme.textTheme.bodyLarge?.copyWith(
       fontSize: _fontSize,
@@ -259,7 +338,7 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
         child: InputDecorator(
           key: _decoratorKey,
           isFocused: open,
-          isEmpty: current == null,
+          isEmpty: displayChild == null,
           decoration: InputDecoration(
             labelText: widget.labelText,
             hintText: widget.hintText,
@@ -302,13 +381,13 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
               ),
             ),
           ),
-          child: current == null
+          child: displayChild == null
               ? null
               : DefaultTextStyle.merge(
                   style: textStyle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  child: current.child,
+                  child: displayChild,
                 ),
         ),
       ),
@@ -374,13 +453,27 @@ class _AppDropdownState<T> extends State<AppDropdown<T>> {
                     padding: const EdgeInsets.all(_menuPadding),
                     shrinkWrap: true,
                     children: [
+                      if (_isMulti)
+                        _MenuRow(
+                          height: _itemHeight,
+                          selected: widget.selectedValues!.isEmpty,
+                          enabled: true,
+                          textStyle: textStyle,
+                          onTap: _clearMulti,
+                          child: Text(widget.allLabel),
+                        ),
                       for (final item in widget.items)
                         _MenuRow(
                           height: _itemHeight,
-                          selected: item.value == selected,
+                          selected: _isMulti
+                              ? (item.value != null &&
+                                  widget.selectedValues!.contains(item.value))
+                              : item.value == selected,
                           enabled: item.enabled,
                           textStyle: textStyle,
-                          onTap: () => _pick(item.value),
+                          onTap: () => _isMulti
+                              ? _toggleMulti(item.value)
+                              : _pick(item.value),
                           child: item.child,
                         ),
                     ],

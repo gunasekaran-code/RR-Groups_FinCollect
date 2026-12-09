@@ -3565,7 +3565,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'Search by title or category...'**
+  /// **'Search by title, loan no, collector: name, or category...'**
   String get accountSearchHint;
 
   /// No description provided for @accountLoadFailedTitle.

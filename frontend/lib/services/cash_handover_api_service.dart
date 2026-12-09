@@ -135,6 +135,17 @@ class CashHandoverApiService {
   /// Collected" equal handover records instead of real collections, and made
   /// "Pending" mean "unverified handover rows" instead of the real
   /// collected-minus-handed-over gap.
+  static String _normName(String name) =>
+      name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  static String _compactName(String name) =>
+      name.trim().replaceAll(RegExp(r'\s+'), '').toLowerCase();
+
+  static bool _isPlaceholderName(String name) {
+    final norm = _normName(name);
+    return norm.isEmpty || norm == 'unassigned' || norm == 'direct';
+  }
+
   static Future<HandoverSummary> fetchSummary() async {
     final handoverRows = await _listRows();
     final handovers = handoverRows.map(HandoverRecord.fromJson).toList();
@@ -142,7 +153,7 @@ class CashHandoverApiService {
         .where((row) => row.verified)
         .fold<double>(0, (sum, row) => sum + row.totalAmount);
 
-    final collections = await _fetchCollectionTotals();
+    final collections = await _fetchCollectionTotals(handovers: handovers);
 
     // An agent counts as "still pending" when what they've collected exceeds
     // what they've handed over and had verified — not merely because one
@@ -153,12 +164,15 @@ class CashHandoverApiService {
       handedOverByAgent[row.agentId] =
           (handedOverByAgent[row.agentId] ?? 0) + row.totalAmount;
     }
-    final agentsWithPending = collections.byAgent.entries
-        .where((e) => e.value - (handedOverByAgent[e.key] ?? 0) > 0.01)
-        .length;
-
-    final totalPending =
-        (collections.total - totalHandedOver).clamp(0.0, double.infinity);
+    var agentsWithPending = 0;
+    var totalPending = 0.0;
+    // Only agents who actually owe cash (collected > handed over) count toward
+    // totalPending; over-settled agents must not reduce others' pending cash.
+    for (final e in collections.byAgent.entries) {
+      final pending = e.value - (handedOverByAgent[e.key] ?? 0);
+      if (pending > 0.01) agentsWithPending++;
+      if (pending > 0) totalPending += pending;
+    }
 
     return HandoverSummary(
       totalCollected: collections.total,
@@ -186,7 +200,7 @@ class CashHandoverApiService {
       }
     }
 
-    final collections = await _fetchCollectionTotals();
+    final collections = await _fetchCollectionTotals(handovers: handovers);
     collections.agentNames
         .forEach((id, name) => agentNames.putIfAbsent(id, () => name));
 
@@ -203,13 +217,47 @@ class CashHandoverApiService {
       ..sort((a, b) => a.agentName.compareTo(b.agentName));
   }
 
-  /// Reads the `collections` table (scoped the same way as handovers — an
-  /// agent only ever sees their own) and aggregates it into overall, method
-  /// (cash vs. online) and per-agent totals in one pass.
-  static Future<_CollectionTotals> _fetchCollectionTotals() async {
-    final loanRows = await _listCollectionRows();
-    final chitRows = await _listChitPaymentRows();
-    final fundRows = await _listFundPaymentRows();
+  /// Reads the `collections`, `chit_payments` and `fund_payments` tables and
+  /// aggregates them into overall, method (cash vs. online) and per-agent
+  /// totals in one pass.
+  ///
+  /// Collector attribution reconciles `agent_name` against staff `profiles`
+  /// first so collections recorded by an admin (e.g. "RR Groups") on a loan
+  /// or fund assigned to an agent — which historically carried the loan's
+  /// `agent_id` or omitted `agent_id` — are credited to the actual collector
+  /// rather than the loan/fund owner. Rows without an `agent_id` are still
+  /// bucketed by `agent_name` (or `Unassigned`) so settlement rows reconcile
+  /// with [totalCollected].
+  static Future<_CollectionTotals> _fetchCollectionTotals({
+    List<HandoverRecord> handovers = const [],
+  }) async {
+    final results = await Future.wait([
+      _listCollectionRows(),
+      _listChitPaymentRows(),
+      _listFundPaymentRows(),
+      _fetchStaffDirectory(),
+    ]);
+    final loanRows = results[0] as List<Map<String, dynamic>>;
+    final chitRows = results[1] as List<Map<String, dynamic>>;
+    final fundRows = results[2] as List<Map<String, dynamic>>;
+    final staff = results[3] as _StaffDirectory;
+
+    final handoverByNormName = <String, ({String id, String name})>{};
+    final handoverByCompactName = <String, ({String id, String name})>{};
+    final handoverNamesById = <String, String>{};
+    for (final h in handovers) {
+      if (h.agentId.isNotEmpty && h.agentName.trim().isNotEmpty) {
+        handoverNamesById.putIfAbsent(h.agentId, () => h.agentName.trim());
+      }
+      if (!_isPlaceholderName(h.agentName) && h.agentId.isNotEmpty) {
+        final entry = (id: h.agentId, name: h.agentName.trim());
+        handoverByNormName.putIfAbsent(_normName(h.agentName), () => entry);
+        handoverByCompactName.putIfAbsent(
+            _compactName(h.agentName), () => entry);
+      }
+    }
+
+    final currentUserId = _currentUserId();
     final now = DateTime.now();
 
     double total = 0, cash = 0, online = 0;
@@ -217,15 +265,59 @@ class CashHandoverApiService {
     final byAgent = <String, double>{};
     final agentNames = <String, String>{};
 
+    ({String id, String name}) resolveCollector(Map<String, dynamic> row) {
+      final rawId = (row['agent_id'] ?? '').toString().trim();
+      final rawName = (row['agent_name'] ?? '').toString().trim();
+      final hasName = !_isPlaceholderName(rawName);
+
+      if (hasName) {
+        final norm = _normName(rawName);
+        final compact = _compactName(rawName);
+        final staffMatch =
+            staff.byNormName[norm] ?? staff.byCompactName[compact];
+        if (staffMatch != null) return staffMatch;
+
+        final handoverMatch =
+            handoverByNormName[norm] ?? handoverByCompactName[compact];
+        if (handoverMatch != null) return handoverMatch;
+
+        if (rawId.isNotEmpty) {
+          final profileName = staff.nameById[rawId];
+          if (profileName != null &&
+              _compactName(profileName) != compact) {
+            return (id: 'name:$compact', name: rawName);
+          }
+          return (id: rawId, name: profileName ?? rawName);
+        }
+        return (id: 'name:$compact', name: rawName);
+      }
+
+      if (rawId.isNotEmpty) {
+        return (
+          id: rawId,
+          name: staff.nameById[rawId] ??
+              handoverNamesById[rawId] ??
+              'Unknown Agent',
+        );
+      }
+      return (id: '__unassigned__', name: 'Unassigned');
+    }
+
     void processRow(
         Map<String, dynamic> row, String amountKey, String dateKey) {
       final amount = _rowDouble(row[amountKey]);
       if (amount == 0) return;
+
+      final collector = resolveCollector(row);
+      if (!_isAdmin &&
+          (currentUserId == null || collector.id != currentUserId)) {
+        return;
+      }
+
       final isCash =
           (row['payment_method'] ?? '').toString().toLowerCase() == 'cash';
       final date = DateTime.tryParse(
           row[dateKey]?.toString() ?? row['created_at']?.toString() ?? '');
-      final agentId = (row['agent_id'] ?? '').toString();
 
       total += amount;
       if (isCash) {
@@ -241,10 +333,9 @@ class CashHandoverApiService {
           todayOnline += amount;
         }
       }
-      if (agentId.isNotEmpty) {
-        byAgent[agentId] = (byAgent[agentId] ?? 0) + amount;
-        final name = (row['agent_name'] ?? '').toString();
-        if (name.isNotEmpty) agentNames.putIfAbsent(agentId, () => name);
+      byAgent[collector.id] = (byAgent[collector.id] ?? 0) + amount;
+      if (collector.name.isNotEmpty) {
+        agentNames.putIfAbsent(collector.id, () => collector.name);
       }
     }
 
@@ -270,6 +361,38 @@ class CashHandoverApiService {
     );
   }
 
+  static Future<_StaffDirectory> _fetchStaffDirectory() async {
+    try {
+      final res = await http.get(
+        _uri('profiles', {'select': 'id,full_name,role'}),
+        headers: _headers,
+      );
+      if (res.statusCode != 200) return const _StaffDirectory.empty();
+      final rows = _decodeRows(res);
+      final nameById = <String, String>{};
+      final byNormName = <String, ({String id, String name})>{};
+      final byCompactName = <String, ({String id, String name})>{};
+      for (final row in rows) {
+        final role = (row['role'] ?? '').toString().trim().toLowerCase();
+        if (role == 'customer') continue;
+        final id = (row['id'] ?? '').toString().trim();
+        final name = (row['full_name'] ?? '').toString().trim();
+        if (id.isEmpty || name.isEmpty) continue;
+        nameById[id] = name;
+        final entry = (id: id, name: name);
+        byNormName.putIfAbsent(_normName(name), () => entry);
+        byCompactName.putIfAbsent(_compactName(name), () => entry);
+      }
+      return _StaffDirectory(
+        nameById: nameById,
+        byNormName: byNormName,
+        byCompactName: byCompactName,
+      );
+    } catch (_) {
+      return const _StaffDirectory.empty();
+    }
+  }
+
   static Future<List<Map<String, dynamic>>> _listCollectionRows() async {
     final res = await http.get(
       _uri('collections', _collectionsScopeQuery()),
@@ -292,42 +415,36 @@ class CashHandoverApiService {
     }
   }
 
-  /// Fund deposits recorded before the Funds screen went through
-  /// `funds.php?action=collect` were written without an `agent_id`, so an
-  /// `agent_id` filter dropped them and the agent's handover never showed the
-  /// money. Such a row is attributed to the fund's assigned agent — the only
-  /// agent allowed to collect on it. The backend already scopes an agent's
-  /// read to their own funds plus their own receipts, so the rows are fetched
-  /// without the filter and narrowed to the agent here, after attribution.
+  /// Fund deposits recorded without any collector identity (`agent_id` and
+  /// `agent_name` both missing) fall back to the fund's assigned agent — legacy
+  /// deposits before `funds.php?action=collect` often left both blank. Rows
+  /// that already carry a collector `agent_name` (e.g. an admin settling in
+  /// full) must NOT be reassigned to the fund's owner. Agent-level filtering is
+  /// applied after collector reconciliation in [_fetchCollectionTotals].
   static Future<List<Map<String, dynamic>>> _listFundPaymentRows() async {
     try {
       final res = await http.get(_uri('fund_payments'), headers: _headers);
       if (res.statusCode != 200) return [];
       var rows = _decodeRows(res);
 
-      bool missingAgent(Map<String, dynamic> row) =>
-          (row['agent_id'] ?? '').toString().trim().isEmpty;
-      if (rows.any(missingAgent)) {
+      bool missingCollector(Map<String, dynamic> row) =>
+          (row['agent_id'] ?? '').toString().trim().isEmpty &&
+          _isPlaceholderName((row['agent_name'] ?? '').toString());
+      if (rows.any(missingCollector)) {
         final owners = await _fundOwners();
         rows = rows.map((row) {
           final owner =
-              missingAgent(row) ? owners[row['fund_id']?.toString()] : null;
+              missingCollector(row) ? owners[row['fund_id']?.toString()] : null;
           if (owner == null) return row;
           return {
             ...row,
             'agent_id': owner.id,
-            if ((row['agent_name'] ?? '').toString().trim().isEmpty)
-              'agent_name': owner.name,
+            'agent_name': owner.name,
           };
         }).toList();
       }
 
-      if (_isAdmin) return rows;
-      final userId = _currentUserId();
-      if (userId == null) return [];
-      return rows
-          .where((row) => (row['agent_id'] ?? '').toString() == userId)
-          .toList();
+      return rows;
     } catch (_) {
       return [];
     }
@@ -461,4 +578,21 @@ class _CollectionTotals {
     required this.byAgent,
     required this.agentNames,
   });
+}
+
+class _StaffDirectory {
+  final Map<String, String> nameById;
+  final Map<String, ({String id, String name})> byNormName;
+  final Map<String, ({String id, String name})> byCompactName;
+
+  const _StaffDirectory({
+    required this.nameById,
+    required this.byNormName,
+    required this.byCompactName,
+  });
+
+  const _StaffDirectory.empty()
+      : nameById = const {},
+        byNormName = const {},
+        byCompactName = const {};
 }

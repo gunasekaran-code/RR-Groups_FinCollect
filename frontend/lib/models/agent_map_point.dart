@@ -30,6 +30,7 @@ class AgentStop {
   final double? latitude;
   final double? longitude;
   final double pendingAmount;
+  final double penaltyAmount;
   final bool overdue;
   final int itemCount;
 
@@ -38,6 +39,7 @@ class AgentStop {
     required this.code,
     required this.name,
     required this.pendingAmount,
+    this.penaltyAmount = 0,
     required this.overdue,
     required this.itemCount,
     this.mobile,
@@ -46,6 +48,9 @@ class AgentStop {
     double? longitude,
   })  : latitude = _asFiniteCoord(latitude),
         longitude = _asFiniteCoord(longitude);
+
+  double get dueOnlyAmount =>
+      (pendingAmount - penaltyAmount).clamp(0.0, double.infinity);
 
   bool get hasLocation => _isValidLatLng(latitude, longitude);
   bool get hasAddress => address != null && address!.trim().isNotEmpty;

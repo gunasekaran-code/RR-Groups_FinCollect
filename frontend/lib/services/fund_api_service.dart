@@ -377,6 +377,8 @@ class FundApiService {
     if (remaining > 0) {
       try {
         final dateStr = settlementDate.toIso8601String().substring(0, 10);
+        final user = SessionService.instance.currentUser;
+        final agentId = user?.userId.trim() ?? '';
         await http.post(
           _uri('fund_payments'),
           headers: _headers,
@@ -389,7 +391,8 @@ class FundApiService {
             'balance_after': totalDeposit,
             'payment_method': paymentMethod.toLowerCase(),
             'payment_date': dateStr,
-            'agent_name': SessionService.instance.currentUser?.name ?? 'Admin',
+            if (agentId.isNotEmpty) 'agent_id': agentId,
+            'agent_name': user?.name ?? 'Admin',
             'notes': 'Settled in full',
           }),
         );

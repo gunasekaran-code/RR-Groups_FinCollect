@@ -7,8 +7,9 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../theme/glass_toast.dart';
 import '../../models/agent_collection.dart';
 import '../../services/agent_collection_api_service.dart';
-import '../../services/collection_api_service.dart';
 import '../../services/api_client.dart';
+import '../../services/report_service.dart';
+import '../../models/report_model.dart';
 import '../../models/loan_record.dart';
 import '../../models/repayment_installment.dart';
 import '../collections/collections_screen.dart' show DueTodaySheet, DueTodayLine;
@@ -17,6 +18,7 @@ import '../../models/payment_history.dart';
 import '../../utils/location_launcher.dart';
 import '../../screens/agent_collection/agent_collection_detail_screen.dart';
 import '../../widgets/collect_payment_sheet.dart';
+import '../../widgets/responsive_stat_grid.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
 
@@ -36,6 +38,13 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
   List<AgentCustomerGroup> _groups = [];
   List<PaymentHistoryItem> _todaysCollections = [];
   DueTodaySheet _dueSheet = DueTodaySheet(const []);
+  double _todayTotal = 0;
+  int _todayCount = 0;
+  double _weekTotal = 0;
+  int _weekCount = 0;
+  double _monthTotal = 0;
+  int _monthCount = 0;
+  double _totalOutstanding = 0;
   String _query = '';
 
   // Keyed by "customerId|loanId" so it survives the list reload after a
@@ -60,34 +69,45 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
     });
     try {
       final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day);
       final tomorrow = DateTime(now.year, now.month, now.day + 1);
-      final agentId = SessionService.instance.currentUser?.userId;
+      // Calendar week starts on Sunday (matches Admin Collections KPI).
+      final weekStart =
+          todayStart.subtract(Duration(days: todayStart.weekday % 7));
+      final monthStart = DateTime(now.year, now.month, 1);
+
+      final user = SessionService.instance.currentUser;
+      final agentId = user?.userId;
+      final userName = user?.name ?? '';
+
       final groupsFuture =
           AgentCollectionApiService.fetchAssignedCollectionGroups();
-      final collectionsFuture = agentId == null || agentId.isEmpty
-          ? Future.value(<Map<String, dynamic>>[])
-          : CollectionApiService.fetchCollections(
-              agentId: agentId,
-              fromDate: DateTime(now.year, now.month, now.day),
-            );
-      final dueSheetFuture = _loadDueSheet(now);
+      final dueOutstandingFuture = _loadDueAndOutstanding(now, agentId);
+      final kpiStatsFuture = _loadCollectionKpiStats(
+        agentId: agentId,
+        userName: userName,
+        todayStart: todayStart,
+        tomorrow: tomorrow,
+        weekStart: weekStart,
+        monthStart: monthStart,
+      );
+
       final groups = await groupsFuture;
-      final collectionRows = await collectionsFuture;
-      final dueSheet = await dueSheetFuture;
+      final dueAndOutstanding = await dueOutstandingFuture;
+      final kpiStats = await kpiStatsFuture;
+
       if (!mounted) return;
       setState(() {
         _groups = groups;
-        _dueSheet = dueSheet;
-        _todaysCollections = collectionRows
-            .map(PaymentHistoryItem.fromJson)
-            .where((item) {
-              final date = item.collectedDate;
-              return item.isPaidRecord &&
-                  date != null &&
-                  date.isBefore(tomorrow) &&
-                  !date.isBefore(DateTime(now.year, now.month, now.day));
-            })
-            .toList();
+        _dueSheet = dueAndOutstanding.dueSheet;
+        _totalOutstanding = dueAndOutstanding.totalOutstanding;
+        _todaysCollections = kpiStats.todaysItems;
+        _todayTotal = kpiStats.todayTotal;
+        _todayCount = kpiStats.todayCount;
+        _weekTotal = kpiStats.weekTotal;
+        _weekCount = kpiStats.weekCount;
+        _monthTotal = kpiStats.monthTotal;
+        _monthCount = kpiStats.monthCount;
         _isLoading = false;
       });
     } catch (e) {
@@ -104,12 +124,154 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
     }
   }
 
-  /// "To Collect Today" with the web dashboard's rule. The backend limits
-  /// an agent to their own loans, schedules and receipts.
-  Future<DueTodaySheet> _loadDueSheet(DateTime now) async {
+  AgentPerformanceEntry? _findAgentReportRow(
+      AgentReport report, String? agentId, String userName) {
+    if (agentId != null && agentId.isNotEmpty) {
+      for (final entry in report.agents) {
+        if (entry.id == agentId) return entry;
+      }
+    }
+    final normName = userName.trim().toLowerCase();
+    if (normName.isNotEmpty) {
+      for (final entry in report.agents) {
+        if (entry.name.trim().toLowerCase() == normName) return entry;
+      }
+    }
+    return null;
+  }
+
+  DateTime? _parseRowDate(Map<String, dynamic> row) {
+    for (final key in const [
+      'collection_date',
+      'collected_date',
+      'paid_date',
+      'created_at',
+    ]) {
+      final raw = row[key]?.toString().trim() ?? '';
+      if (raw.isEmpty) continue;
+      final parsed = DateTime.tryParse(raw);
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  Future<
+      ({
+        double todayTotal,
+        int todayCount,
+        double weekTotal,
+        int weekCount,
+        double monthTotal,
+        int monthCount,
+        List<PaymentHistoryItem> todaysItems,
+      })> _loadCollectionKpiStats({
+    required String? agentId,
+    required String userName,
+    required DateTime todayStart,
+    required DateTime tomorrow,
+    required DateTime weekStart,
+    required DateTime monthStart,
+  }) async {
+    if (agentId == null || agentId.isEmpty) {
+      return (
+        todayTotal: 0.0,
+        todayCount: 0,
+        weekTotal: 0.0,
+        weekCount: 0,
+        monthTotal: 0.0,
+        monthCount: 0,
+        todaysItems: const <PaymentHistoryItem>[],
+      );
+    }
+
+    Future<AgentPerformanceEntry?> safeAgentStat(
+        DateTime start, DateTime end) async {
+      try {
+        final report =
+            await ReportService.instance.fetchAgentReport(start: start, end: end);
+        return _findAgentReportRow(report, agentId, userName);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    Future<List<Map<String, dynamic>>> safeAgentRows() async {
+      try {
+        return await ApiClient.instance.list('collections', query: {
+          'agent_id': 'eq.$agentId',
+          'order': 'collection_date.desc,created_at.desc',
+        });
+      } catch (_) {
+        return const [];
+      }
+    }
+
+    final results = await Future.wait([
+      safeAgentStat(todayStart, todayStart),
+      safeAgentStat(weekStart, todayStart),
+      safeAgentStat(monthStart, todayStart),
+      safeAgentRows(),
+    ]);
+
+    final todayReport = results[0] as AgentPerformanceEntry?;
+    final weekReport = results[1] as AgentPerformanceEntry?;
+    final monthReport = results[2] as AgentPerformanceEntry?;
+    final rawRows = results[3] as List<Map<String, dynamic>>;
+
+    double todayTotal = 0;
+    int todayCount = 0;
+    double weekTotal = 0;
+    int weekCount = 0;
+    double monthTotal = 0;
+    int monthCount = 0;
+    final todaysItems = <PaymentHistoryItem>[];
+    final seenIds = <String>{};
+
+    for (final row in rawRows) {
+      final id = (row['id'] ?? '').toString();
+      if (id.isNotEmpty && !seenIds.add(id)) continue;
+      final item = PaymentHistoryItem.fromJson(row);
+      final parsedDate = item.collectedDate ?? _parseRowDate(row);
+      if (parsedDate == null) continue;
+      final d = DateTime(parsedDate.year, parsedDate.month, parsedDate.day);
+      if (!d.isBefore(todayStart) && d.isBefore(tomorrow)) {
+        todayTotal += item.amount;
+        todayCount++;
+        todaysItems.add(item);
+      }
+      if (!d.isBefore(weekStart) && !d.isAfter(todayStart)) {
+        weekTotal += item.amount;
+        weekCount++;
+      }
+      if (d.year == todayStart.year && d.month == todayStart.month) {
+        monthTotal += item.amount;
+        monthCount++;
+      }
+    }
+
+    return (
+      todayTotal: todayReport?.collSum ?? todayTotal,
+      todayCount: todayReport?.collCount ?? todayCount,
+      weekTotal: weekReport?.collSum ?? weekTotal,
+      weekCount: weekReport?.collCount ?? weekCount,
+      monthTotal: monthReport?.collSum ?? monthTotal,
+      monthCount: monthReport?.collCount ?? monthCount,
+      todaysItems: todaysItems,
+    );
+  }
+
+  /// "To Collect Today" (`Due now`, including overdue + penalties) and
+  /// `OUTSTANDING COLLECTION` (`SUM(loans.outstanding_balance)`) for the
+  /// signed-in agent.
+  Future<({DueTodaySheet dueSheet, double totalOutstanding})>
+      _loadDueAndOutstanding(DateTime now, String? agentId) async {
     final today = DueTodaySheet.dayKey(now);
     final results = await Future.wait([
-      ApiClient.instance.list('loans', query: {'status': 'in.(active,overdue)'}),
+      ApiClient.instance.list('loans', query: {
+        'status': 'in.(active,overdue)',
+        if (agentId != null && agentId.isNotEmpty)
+          'assigned_agent': 'eq.$agentId',
+      }),
       ApiClient.instance.list('repayment_schedule',
           query: {'status': 'neq.paid', 'due_date': 'lte.$today'}),
       ApiClient.instance
@@ -122,12 +284,20 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
       collectedToday[loanId] = (collectedToday[loanId] ?? 0) +
           (double.tryParse(row['collection_amount']?.toString() ?? '') ?? 0);
     }
-    return DueTodaySheet.build(
-      loans: results[0].map(LoanRecord.fromJson).toList(),
+    final loans = results[0].map(LoanRecord.fromJson).toList();
+    double totalOutstanding = 0;
+    for (final loan in loans) {
+      if (loan.outstandingBalance > 0) {
+        totalOutstanding += loan.outstandingBalance;
+      }
+    }
+    final dueSheet = DueTodaySheet.build(
+      loans: loans,
       schedules: results[1].map(RepaymentInstallment.fromJson),
       collectedTodayByLoan: collectedToday,
       now: now,
     );
+    return (dueSheet: dueSheet, totalOutstanding: totalOutstanding);
   }
 
   AgentCustomerGroup? _groupForLoan(String loanId) {
@@ -139,9 +309,6 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
 
   List<AgentCustomerGroup> get _filteredGroups =>
       _groups.where((g) => g.matchesQuery(_query)).toList();
-
-  double get _totalDue =>
-      _groups.fold(0.0, (sum, g) => sum + g.totalDueWithPenalty);
 
   double get _todaysCollectionsTotal =>
       _todaysCollections.fold(0.0, (sum, item) => sum + item.amount);
@@ -259,7 +426,7 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
       // Center & ConstrainedBox make the UI fully responsive on Tablets/Web
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 800),
+          constraints: const BoxConstraints(maxWidth: 1120),
           child: _isLoading
               ? const Center(child: AppLoader())
               : _loadError != null
@@ -339,7 +506,7 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
                 '${_groups.length} customers assigned • $_collectedToday collected today',
             bottomSpacing: 20,
           ),
-          _buildTotalDueBanner(),
+          _buildKpiGrid(),
           const SizedBox(height: 20),
           _buildToCollectToday(),
           const SizedBox(height: 16),
@@ -393,50 +560,65 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
     );
   }
 
-  Widget _buildTotalDueBanner() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFA9791F), Color(0xFFC48E28)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: _kGold.withValues(alpha: 0.3),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          )
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  String _receiptCountLabel(int count, String suffix) =>
+      '$count receipt${count == 1 ? '' : 's'} $suffix';
+
+  Widget _buildKpiGrid() {
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = ResponsiveStatGrid.columnsFor(
+        4,
+        constraints.maxWidth,
+        minTileWidth: 155,
+      );
+      final cardWidth = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+      final horizontalLayout = cardWidth >= 225;
+
+      return ResponsiveStatGrid(
+        minTileWidth: 155,
         children: [
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Total Collection Due',
-                  style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500)),
-            ],
+          _AgentKpiCard(
+            horizontalLayout: horizontalLayout,
+            label: 'TODAY COLLECTION',
+            value: AgentCollectionItem.formatAmount(_todayTotal),
+            subtitle: _receiptCountLabel(_todayCount, 'today'),
+            subtitleColor: AppColors.kSuccess,
+            icon: Icons.account_balance_wallet_outlined,
+            iconColor: AppColors.kSuccess,
+            iconBg: const Color(0xFFE7F7EE),
           ),
-          Text(
-            AgentCollectionItem.formatAmount(_totalDue),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-            ),
+          _AgentKpiCard(
+            horizontalLayout: horizontalLayout,
+            label: 'WEEKLY COLLECTION',
+            value: AgentCollectionItem.formatAmount(_weekTotal),
+            subtitle: _receiptCountLabel(_weekCount, 'this week'),
+            icon: Icons.date_range_outlined,
+            iconColor: AppColors.kWarning,
+            iconBg: const Color(0xFFFFF3DC),
+          ),
+          _AgentKpiCard(
+            horizontalLayout: horizontalLayout,
+            label: 'MONTHLY COLLECTION',
+            value: AgentCollectionItem.formatAmount(_monthTotal),
+            subtitle: _receiptCountLabel(_monthCount, 'this month'),
+            icon: Icons.calendar_month_outlined,
+            iconColor: const Color(0xFF7C3AED),
+            iconBg: const Color(0xFFF1EAFE),
+          ),
+          _AgentKpiCard(
+            horizontalLayout: horizontalLayout,
+            label: 'OUTSTANDING COLLECTION',
+            value: AgentCollectionItem.formatAmount(_totalOutstanding),
+            valueColor: AppColors.kDanger,
+            subtitle:
+                'Due now: ${AgentCollectionItem.formatAmount(_dueSheet.remaining)}',
+            subtitleColor: AppColors.kDanger,
+            icon: Icons.error_outline_rounded,
+            iconColor: AppColors.kDanger,
+            iconBg: const Color(0xFFFEE2E2),
           ),
         ],
-      ),
-    );
+      );
+    });
   }
 
   Widget _buildToCollectToday() {
@@ -521,6 +703,137 @@ class _AgentCollectionScreenState extends State<AgentCollectionScreen> {
             borderSide: const BorderSide(color: _kGold, width: 1.5),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AgentKpiCard extends StatelessWidget {
+  final bool horizontalLayout;
+  final String label;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final Color? valueColor;
+  final Color? subtitleColor;
+
+  const _AgentKpiCard({
+    required this.horizontalLayout,
+    required this.label,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    this.valueColor,
+    this.subtitleColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final labelWidget = Text(
+      label,
+      softWrap: true,
+      style: TextStyle(
+        color: AppColors.kTextMuted,
+        fontSize: horizontalLayout ? 10.5 : 10,
+        height: 1.25,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.25,
+      ),
+    );
+
+    final valueWidget = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        value,
+        maxLines: 1,
+        style: TextStyle(
+          color: valueColor ?? AppColors.kTextDark,
+          fontSize: horizontalLayout ? 18 : 17,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+
+    final subtitleWidget = Text(
+      subtitle,
+      softWrap: true,
+      style: TextStyle(
+        color: subtitleColor ?? AppColors.kTextMuted,
+        fontSize: horizontalLayout ? 11 : 10.5,
+        height: 1.25,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+
+    Widget iconBox(double size, double iconSize, double radius) => Container(
+          width: size,
+          height: size,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: iconBg,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+          child: Icon(icon, color: iconColor, size: iconSize),
+        );
+
+    if (!horizontalLayout) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: AppGlass.decoration(context, radius: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: labelWidget),
+                const SizedBox(width: 6),
+                iconBox(28, 15, 8),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                valueWidget,
+                const SizedBox(height: 2),
+                subtitleWidget,
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: AppGlass.decoration(context, radius: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          iconBox(38, 18, 10),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                labelWidget,
+                const SizedBox(height: 4),
+                valueWidget,
+                const SizedBox(height: 2),
+                subtitleWidget,
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
