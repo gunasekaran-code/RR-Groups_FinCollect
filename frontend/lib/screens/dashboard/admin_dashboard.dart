@@ -9,7 +9,6 @@ import '../../routes/app_routes.dart';
 import '../../models/account_ledger_model.dart';
 import '../../services/account_ledger_service.dart';
 import '../../services/api_client.dart';
-import '../../services/customer_api_service.dart';
 import '../../services/report_service.dart';
 import '../../services/session_service.dart';
 import '../Promotional Popup/promotional_popup.dart';
@@ -62,44 +61,61 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<_DashboardData> _load() async {
     final today = DateTime.now();
     final monthStart = DateTime(today.year, today.month, 1);
-    final daily = await ReportService.instance.fetchDailyReport(date: today);
-    final monthly = await ReportService.instance.fetchMonthlyReport(
-      start: monthStart,
-      end: today,
-    );
-    final agent = await ReportService.instance.fetchAgentReport(
-      start: monthStart,
-      end: today,
-    );
-    // Previous calendar month, for the "Last month" figure on each agent.
-    // Day 0 of this month is the last day of the previous month.
-    final lastMonthAgent = await ReportService.instance.fetchAgentReport(
-      start: DateTime(today.year, today.month - 1, 1),
-      end: DateTime(today.year, today.month, 0),
-    );
-    final ledger = await AccountLedgerService().fetchSummary();
-    final customers = await CustomerApiService().fetchAll();
-    // A customer is inactive when their login is switched off
-    // (profiles.status = 'inactive'). Only the ids are fetched — the count
-    // is all the card needs.
-    final inactiveProfiles = await ApiClient.instance.list(
-      'profiles',
-      query: {
-        'select': 'id',
-        'role': 'eq.customer',
-        'status': 'eq.inactive',
-      },
-    );
-    final inactiveCustomers = inactiveProfiles.length;
-    // Every loan ever given (deleted ones excluded by the API), not just
-    // this month's — only the columns the two cards need are fetched.
-    final loanTotals = await ApiClient.instance.list(
-      'loans',
-      query: {
-        'select': 'loan_amount,total_interest,total_repayment,'
-            'outstanding_balance,status,loan_type,loan_duration,notes',
-      },
-    );
+    final lastMonthStart = DateTime(today.year, today.month - 1, 1);
+    final lastMonthEnd = DateTime(today.year, today.month, 0);
+
+    // Run in two compact parallel batches so the dashboard loads in ~2
+    // round-trips instead of 10 sequential calls without flooding the host.
+    final reportsBatch = await Future.wait([
+      ReportService.instance.fetchDailyReport(date: today),
+      ReportService.instance.fetchMonthlyReport(start: monthStart, end: today),
+      ReportService.instance.fetchAgentReport(start: monthStart, end: today),
+      ReportService.instance
+          .fetchAgentReport(start: lastMonthStart, end: lastMonthEnd),
+      AccountLedgerService().fetchSummary(),
+    ]);
+    final daily = reportsBatch[0] as DailyReport;
+    final monthly = reportsBatch[1] as MonthlyReport;
+    final agent = reportsBatch[2] as AgentReport;
+    final lastMonthAgent = reportsBatch[3] as AgentReport;
+    final ledger = reportsBatch[4] as AccountLedgerSummary;
+
+    final tablesBatch = await Future.wait([
+      // Only IDs are needed for customer counts (avoids downloading full rows).
+      ApiClient.instance.list('customers', query: {'select': 'id'}),
+      ApiClient.instance.list(
+        'profiles',
+        query: {
+          'select': 'id',
+          'role': 'eq.customer',
+          'status': 'eq.inactive',
+        },
+      ),
+      // Every loan ever given (deleted ones excluded by the API), not just
+      // this month's — only the columns the two cards need are fetched.
+      ApiClient.instance.list(
+        'loans',
+        query: {
+          'select': 'loan_amount,total_interest,total_repayment,'
+              'outstanding_balance,status,loan_type,loan_duration,notes',
+        },
+      ),
+      // The latest 5 of each, whatever day they fall on — newest first.
+      ApiClient.instance.list(
+        'collections',
+        query: {'order': 'collection_date.desc,created_at.desc', 'limit': '5'},
+      ),
+      ApiClient.instance.list(
+        'loans',
+        query: {'order': 'created_at.desc', 'limit': '5'},
+      ),
+    ]);
+
+    final customerIds = tablesBatch[0];
+    final inactiveCustomers = tablesBatch[1].length;
+    final loanTotals = tablesBatch[2];
+    final recentCollections = tablesBatch[3];
+    final recentLoans = tablesBatch[4];
     double sumOf(String column) => loanTotals.fold<double>(
           0,
           (sum, row) =>
@@ -120,22 +136,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       0,
       (sum, row) => sum + _interestEarned(row),
     ));
-    // The latest 5 of each, whatever day they fall on — newest first.
-    final recentCollections = await ApiClient.instance.list(
-      'collections',
-      query: {'order': 'collection_date.desc,created_at.desc', 'limit': '5'},
-    );
-    final recentLoans = await ApiClient.instance.list(
-      'loans',
-      query: {'order': 'created_at.desc', 'limit': '5'},
-    );
     return _DashboardData(
       daily: daily,
       monthly: monthly,
       agent: agent,
       lastMonthAgent: lastMonthAgent,
       ledger: ledger,
-      totalCustomers: customers.length,
+      totalCustomers: customerIds.length,
       inactiveCustomers: inactiveCustomers,
       totalLoanAmount: totalLoanAmount,
       loanStatusCounts: loanStatusCounts,

@@ -35,7 +35,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _introController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 800),
     );
 
     // Logo starts zoomed-in (1.55x) and eases OUT down to its resting size.
@@ -76,7 +76,7 @@ class _SplashScreenState extends State<SplashScreen>
     // white backdrop into the gold gradient underneath it.
     _goldController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1100),
+      duration: const Duration(milliseconds: 550),
     );
     _goldOpacity = CurvedAnimation(
       parent: _goldController,
@@ -92,19 +92,19 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _scheduleSequence() async {
     // Let the logo settle on white first.
-    await Future.delayed(const Duration(milliseconds: 1600));
+    await Future.delayed(const Duration(milliseconds: 850));
     if (!mounted) return;
 
     // Sweep white -> gold.
     await _goldController.forward();
     if (!mounted) return;
 
-    // Sit on the gold screen for a beat.
-    await Future.delayed(const Duration(milliseconds: 900));
+    // Brief beat on the gold screen before transitioning.
+    await Future.delayed(const Duration(milliseconds: 250));
     if (!mounted) return;
 
     setState(() => _exiting = true);
-    await Future.delayed(const Duration(milliseconds: 420));
+    await Future.delayed(const Duration(milliseconds: 200));
     if (!mounted) return;
 
     final user = SessionService.instance.currentUser;

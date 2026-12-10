@@ -6,12 +6,12 @@ import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/app_heading.dart';
-import '../../theme/glass_toast.dart';
 import '../../models/report_model.dart';
 import '../../services/report_service.dart';
 import '../../theme/glass.dart';
 import '../../widgets/app_loader.dart';
 import '../../widgets/app_date&time.dart';
+import '../../widgets/responsive_stat_grid.dart';
 
 String formatIndianCurrency(num value, {bool withSymbol = true}) {
   final isNegative = value < 0;
@@ -74,8 +74,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
   final ReportService _reportService = ReportService.instance;
 
   ReportTab _tab = ReportTab.daily;
-  DateTime _startDate = DateTime.now().subtract(const Duration(days: 13));
-  DateTime _endDate = DateTime.now();
+  late DateTime _dailyDate;
+  late DateTime _startDate;
+  late DateTime _endDate;
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -87,6 +88,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    _dailyDate = today;
+    _startDate = DateTime(now.year, now.month, 1);
+    _endDate = today;
     _loadData();
   }
 
@@ -105,7 +111,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     try {
       switch (_tab) {
         case ReportTab.daily:
-          final report = await _reportService.fetchDailyReport(date: _endDate);
+          final report =
+              await _reportService.fetchDailyReport(date: _dailyDate);
           if (!mounted) return;
           setState(() => _dailyReport = report);
           break;
@@ -144,8 +151,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _loadData();
   }
 
-  Future<void> _pickDate({required bool isStart}) async {
-    final initial = isStart ? _startDate : _endDate;
+  Future<void> _pickDate({
+    required bool isStart,
+    bool isDaily = false,
+  }) async {
+    final initial = isDaily ? _dailyDate : (isStart ? _startDate : _endDate);
     final picked = await AppDateTimePicker.show(
       context: context,
       initial: initial,
@@ -155,36 +165,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
     if (picked == null) return;
     setState(() {
-      if (isStart) {
+      if (isDaily) {
+        _dailyDate = picked;
+      } else if (isStart) {
         _startDate = picked;
+        if (_startDate.isAfter(_endDate)) {
+          _endDate = picked;
+        }
       } else {
         _endDate = picked;
+        if (_endDate.isBefore(_startDate)) {
+          _startDate = DateTime(picked.year, picked.month, 1);
+        }
       }
     });
     _loadData();
-  }
-
-  Future<void> _exportExcel() async {
-    final l10n = AppLocalizations.of(context);
-    ToastService.show(
-      title: l10n.reportsExportingExcelTitle,
-      message: l10n.reportsExportingExcelMessage,
-      type: ToastType.info,
-    );
-
-    try {
-      ToastService.show(
-        title: l10n.reportsExportCompleteTitle,
-        message: l10n.reportsExportCompleteMessage,
-        type: ToastType.success,
-      );
-    } catch (error) {
-      ToastService.show(
-        title: l10n.reportsExportFailedTitle,
-        message: l10n.reportsExportFailedMessage(error.toString()),
-        type: ToastType.error,
-      );
-    }
   }
 
   @override
@@ -193,81 +188,154 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return AppShell(
       currentRoute: AppRoutes.reports,
       title: l10n.reportsScreenTitle,
-      body: RefreshIndicator(
-        onRefresh: _loadData,
-        child: ListView(
-          controller: _scrollController, // Connected scroll controller
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-          children: [
-            AppHeading(
-              eyebrow: l10n.phReportsEyebrow,
-              title: l10n.phReportsTitle,
-              subtitle: l10n.reportsSubtitle,
-              bottomSpacing: 16,
-            ),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final narrow = constraints.maxWidth < 380;
-                if (narrow) {
-                  return const Column(
-                    children: [
-                      SizedBox(height: 10),
-                    ],
-                  );
-                }
-                return const Row(
-                  children: [
-                    SizedBox(width: 12),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 20),
-            _SegmentedTabs(
-              selected: _tab,
-              onChanged: _changeTab,
-            ),
-            const SizedBox(height: 16),
-            Row(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final isWide = width >= 820;
+          final hPad = width < 480 ? 12.0 : (isWide ? 24.0 : 16.0);
+
+          return RefreshIndicator(
+            onRefresh: _loadData,
+            child: ListView(
+              controller: _scrollController,
+              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
               children: [
-                const Icon(Icons.calendar_today_outlined,
-                    size: 18, color: AppColors.kTextMuted),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _DateField(
-                    date: _startDate,
-                    onTap: () => _pickDate(isStart: true),
+                AppHeading(
+                  eyebrow: l10n.phReportsEyebrow,
+                  title: l10n.phReportsTitle,
+                  subtitle: l10n.reportsSubtitle,
+                  bottomSpacing: 16,
+                ),
+                _buildToolbar(isWide: isWide, l10n: l10n),
+                if (_tab == ReportTab.daily) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.reportsDailyHint,
+                    style: const TextStyle(
+                        color: AppColors.kTextMuted, fontSize: 12),
                   ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Icon(Icons.arrow_forward,
-                      size: 16, color: AppColors.kTextMuted),
-                ),
-                Expanded(
-                  child: _DateField(
-                    date: _endDate,
-                    onTap: () => _pickDate(isStart: false),
-                  ),
-                ),
+                ],
+                const SizedBox(height: 18),
+                _buildBody(l10n, width),
               ],
             ),
-            if (_tab == ReportTab.daily) ...[
-              const SizedBox(height: 6),
-              Text(
-                l10n.reportsDailyHint,
-                style: const TextStyle(color: AppColors.kTextMuted, fontSize: 12),
-              ),
-            ],
-            const SizedBox(height: 20),
-            _buildBody(l10n),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildBody(AppLocalizations l10n) {
+  Widget _buildToolbar({
+    required bool isWide,
+    required AppLocalizations l10n,
+  }) {
+    final tabs = _SegmentedTabs(
+      selected: _tab,
+      onChanged: _changeTab,
+    );
+
+    final refreshBtn = Material(
+      color: AppColors.kSurface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: _isLoading ? null : _loadData,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.kBorder),
+          ),
+          child: const Icon(
+            Icons.refresh_rounded,
+            size: 18,
+            color: AppColors.kTextDark,
+          ),
+        ),
+      ),
+    );
+
+    Widget dateControls({required bool expandFields}) {
+      if (_tab == ReportTab.daily) {
+        final field = _DateField(
+          date: _dailyDate,
+          onTap: () => _pickDate(isStart: false, isDaily: true),
+        );
+        return Row(
+          mainAxisSize: expandFields ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            const Icon(Icons.calendar_today_outlined,
+                size: 18, color: AppColors.kTextMuted),
+            const SizedBox(width: 8),
+            if (expandFields)
+              Expanded(child: field)
+            else
+              SizedBox(width: 140, child: field),
+            const SizedBox(width: 8),
+            refreshBtn,
+          ],
+        );
+      }
+
+      final startField = _DateField(
+        date: _startDate,
+        onTap: () => _pickDate(isStart: true),
+      );
+      final endField = _DateField(
+        date: _endDate,
+        onTap: () => _pickDate(isStart: false),
+      );
+      return Row(
+        mainAxisSize: expandFields ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          const Icon(Icons.calendar_today_outlined,
+              size: 18, color: AppColors.kTextMuted),
+          const SizedBox(width: 8),
+          if (expandFields)
+            Expanded(child: startField)
+          else
+            SizedBox(width: 132, child: startField),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6),
+            child: Icon(Icons.arrow_forward,
+                size: 16, color: AppColors.kTextMuted),
+          ),
+          if (expandFields)
+            Expanded(child: endField)
+          else
+            SizedBox(width: 132, child: endField),
+          const SizedBox(width: 8),
+          refreshBtn,
+        ],
+      );
+    }
+
+    if (isWide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: tabs,
+          ),
+          const Spacer(),
+          dateControls(expandFields: false),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tabs,
+        const SizedBox(height: 12),
+        dateControls(expandFields: true),
+      ],
+    );
+  }
+
+  Widget _buildBody(AppLocalizations l10n, double width) {
     if (_isLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 60),
@@ -282,13 +350,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
     switch (_tab) {
       case ReportTab.daily:
         if (_dailyReport == null) return const SizedBox.shrink();
-        return _DailyReportSection(report: _dailyReport!);
+        return _DailyReportSection(report: _dailyReport!, width: width);
       case ReportTab.monthly:
         if (_monthlyReport == null) return const SizedBox.shrink();
-        return _MonthlyReportSection(report: _monthlyReport!);
+        return _MonthlyReportSection(report: _monthlyReport!, width: width);
       case ReportTab.agent:
         if (_agentReport == null) return const SizedBox.shrink();
-        return _AgentPerformanceSection(report: _agentReport!);
+        return _AgentPerformanceSection(report: _agentReport!, width: width);
     }
   }
 }
@@ -339,12 +407,15 @@ class _SegmentedTabs extends StatelessWidget {
         color: const Color(0xFFF1EFE8),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
-        children: [
-          _tabButton(context, ReportTab.daily, l10n.reportsTabDaily),
-          _tabButton(context, ReportTab.monthly, l10n.reportsTabMonthly),
-          _tabButton(context, ReportTab.agent, l10n.reportsTabAgent),
-        ],
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _tabButton(context, ReportTab.daily, l10n.reportsTabDaily),
+            _tabButton(context, ReportTab.monthly, l10n.reportsTabMonthly),
+            _tabButton(context, ReportTab.agent, l10n.reportsTabAgent),
+          ],
+        ),
       ),
     );
   }
@@ -357,7 +428,8 @@ class _SegmentedTabs extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           decoration: BoxDecoration(
             color: isSelected ? AppColors.kSurface : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
@@ -521,18 +593,224 @@ class _EmptyMini extends StatelessWidget {
   }
 }
 
+class _ReportKpiData {
+  const _ReportKpiData({
+    required this.label,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.valueColor,
+  });
+
+  final String label;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final Color valueColor;
+}
+
+class _ReportKpiGrid extends StatelessWidget {
+  const _ReportKpiGrid({required this.items});
+  final List<_ReportKpiData> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final columns = ResponsiveStatGrid.columnsFor(
+        items.length,
+        constraints.maxWidth,
+        minTileWidth: 160,
+      );
+      final cardWidth = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+      final compact = cardWidth < 210;
+
+      return ResponsiveStatGrid(
+        minTileWidth: 160,
+        children: items
+            .map((item) => _ReportKpiCard(data: item, compact: compact))
+            .toList(),
+      );
+    });
+  }
+}
+
+class _ReportKpiCard extends StatelessWidget {
+  const _ReportKpiCard({required this.data, required this.compact});
+  final _ReportKpiData data;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelText = Text(
+      data.label,
+      softWrap: true,
+      style: TextStyle(
+        color: AppColors.kTextMuted,
+        fontSize: compact ? 10 : 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.3,
+        height: 1.25,
+      ),
+    );
+
+    final valueText = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        data.value,
+        maxLines: 1,
+        style: TextStyle(
+          color: data.valueColor,
+          fontSize: compact ? 19 : 22,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+
+    final subText = Text(
+      data.subtitle,
+      softWrap: true,
+      style: TextStyle(
+        color: AppColors.kTextMuted,
+        fontSize: compact ? 10.5 : 11.5,
+        height: 1.25,
+      ),
+    );
+
+    final iconBadge = Container(
+      width: compact ? 32 : 40,
+      height: compact ? 32 : 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: data.iconBg,
+        borderRadius: BorderRadius.circular(compact ? 10 : 12),
+      ),
+      child: Icon(data.icon, color: data.iconColor, size: compact ? 17 : 20),
+    );
+
+    if (compact) {
+      return Container(
+        padding: const EdgeInsets.all(13),
+        decoration: AppGlass.decoration(context, radius: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: labelText),
+                const SizedBox(width: 8),
+                iconBadge,
+              ],
+            ),
+            const SizedBox(height: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                valueText,
+                const SizedBox(height: 2),
+                subText,
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: AppGlass.decoration(context, radius: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                labelText,
+                const SizedBox(height: 6),
+                valueText,
+                const SizedBox(height: 4),
+                subText,
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          iconBadge,
+        ],
+      ),
+    );
+  }
+}
+
 class _DailyReportSection extends StatelessWidget {
-  const _DailyReportSection({required this.report});
+  const _DailyReportSection({required this.report, required this.width});
   final DailyReport report;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final s = report.summary;
     final collections = report.collections;
+    final fundPayments = report.fundPayments;
     final newLoans = report.newLoans;
+    final useTable = width >= 640;
+
+    final kpis = [
+      _ReportKpiData(
+        label: 'COLLECTED',
+        value: formatIndianCurrency(s.totalCollected),
+        subtitle:
+            '${s.collectionCount} ${s.collectionCount == 1 ? 'collection' : 'collections'}',
+        icon: Icons.account_balance_wallet_outlined,
+        iconBg: const Color(0xFFDCFCE7),
+        iconColor: AppColors.kSuccess,
+        valueColor: AppColors.kSuccess,
+      ),
+      _ReportKpiData(
+        label: 'FUND PAYMENTS',
+        value: formatIndianCurrency(s.totalFundCollected),
+        subtitle:
+            '${s.fundPaymentCount} ${s.fundPaymentCount == 1 ? 'payment' : 'payments'}',
+        icon: Icons.credit_card_outlined,
+        iconBg: const Color(0xFFEDE9FE),
+        iconColor: const Color(0xFF7C3AED),
+        valueColor: const Color(0xFF7C3AED),
+      ),
+      _ReportKpiData(
+        label: 'DISBURSED',
+        value: formatIndianCurrency(s.totalDisbursed),
+        subtitle:
+            '${s.newLoanCount} new ${s.newLoanCount == 1 ? 'loan' : 'loans'}',
+        icon: Icons.currency_rupee_rounded,
+        iconBg: const Color(0xFFFEF3C7),
+        iconColor: AppColors.kWarning,
+        valueColor: AppColors.kWarning,
+      ),
+      _ReportKpiData(
+        label: 'OVERDUE',
+        value: '${s.overdueCount}',
+        subtitle: 'active overdue loans',
+        icon: Icons.warning_amber_rounded,
+        iconBg: const Color(0xFFFEE2E2),
+        iconColor: AppColors.kDanger,
+        valueColor: AppColors.kDanger,
+      ),
+    ];
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _ReportKpiGrid(items: kpis),
+        const SizedBox(height: 16),
         _SectionCard(
           icon: Icons.account_balance_wallet_outlined,
           iconColor: AppColors.kInfo,
@@ -544,24 +822,22 @@ class _DailyReportSection extends StatelessWidget {
                   title: l10n.reportsNoCollectionsTodayTitle,
                   message: l10n.reportsNoCollectionsTodayMessage,
                 )
-              : Column(
-                  children: collections
-                      .map(
-                        (c) => ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(c.customerName),
-                          subtitle: Text(formatBackendTime(c.createdAt)),
-                          trailing: Text(
-                            formatIndianCurrency(c.collectionAmount),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.kSuccess),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
+              : useTable
+                  ? _buildCollectionsTable(collections)
+                  : _buildCollectionsMobileList(collections),
         ),
+        if (fundPayments.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _SectionCard(
+            icon: Icons.credit_card_outlined,
+            iconColor: const Color(0xFF7C3AED),
+            title: 'Fund Payments Today',
+            count: fundPayments.length,
+            child: useTable
+                ? _buildFundPaymentsTable(fundPayments)
+                : _buildFundPaymentsMobileList(fundPayments),
+          ),
+        ],
         const SizedBox(height: 16),
         _SectionCard(
           icon: Icons.currency_rupee_rounded,
@@ -574,215 +850,687 @@ class _DailyReportSection extends StatelessWidget {
                   title: l10n.reportsNoNewLoansTodayTitle,
                   message: l10n.reportsNoNewLoansTodayMessage,
                 )
-              : Column(
-                  children: newLoans
-                      .map(
-                        (l) => ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(l.customerName),
-                          subtitle: Text(l.loanNumber),
-                          trailing: Text(
-                            formatIndianCurrency(l.loanAmount),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.kTextDark),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
+              : useTable
+                  ? _buildNewLoansTable(newLoans)
+                  : _buildNewLoansMobileList(newLoans),
         ),
+      ],
+    );
+  }
+
+  Widget _methodPill(String method) {
+    final text = method.trim().isEmpty ? 'cash' : method.trim().toLowerCase();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF3FA),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppColors.kTextDark,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCollectionsTable(List<CollectionEntry> collections) {
+    return LayoutBuilder(builder: (context, constraints) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: DataTable(
+            headingRowHeight: 36,
+            dataRowMinHeight: 46,
+            dataRowMaxHeight: 56,
+            columnSpacing: 24,
+            headingTextStyle: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppColors.kTextMuted,
+              letterSpacing: 0.4,
+            ),
+            columns: const [
+              DataColumn(label: Text('CUSTOMER')),
+              DataColumn(label: Text('LOAN')),
+              DataColumn(label: Text('AMOUNT')),
+              DataColumn(label: Text('METHOD')),
+              DataColumn(label: Text('AGENT')),
+            ],
+            rows: collections
+                .map(
+                  (c) => DataRow(
+                    cells: [
+                      DataCell(Text(c.customerName,
+                          style: const TextStyle(fontWeight: FontWeight.w600))),
+                      DataCell(Text(c.loanNumber.isEmpty ? '—' : c.loanNumber)),
+                      DataCell(Text(
+                        formatIndianCurrency(c.collectionAmount),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.kSuccess),
+                      )),
+                      DataCell(_methodPill(c.paymentMethod)),
+                      DataCell(Text(
+                          (c.agentName?.trim().isNotEmpty == true)
+                              ? c.agentName!
+                              : '—')),
+                    ],
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _buildCollectionsMobileList(List<CollectionEntry> collections) {
+    return Column(
+      children: [
+        for (var i = 0; i < collections.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(collections[i].customerName,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 14)),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (collections[i].loanNumber.isNotEmpty)
+                            Text(collections[i].loanNumber,
+                                style: const TextStyle(
+                                    color: AppColors.kTextMuted, fontSize: 12)),
+                          _methodPill(collections[i].paymentMethod),
+                          if (collections[i].agentName?.trim().isNotEmpty == true)
+                            Text(collections[i].agentName!,
+                                style: const TextStyle(
+                                    color: AppColors.kTextMuted, fontSize: 12)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      formatIndianCurrency(collections[i].collectionAmount),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: AppColors.kSuccess),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      formatBackendTime(collections[i].createdAt),
+                      style: const TextStyle(
+                          color: AppColors.kTextMuted, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFundPaymentsTable(List<FundPaymentEntry> rows) {
+    return LayoutBuilder(builder: (context, constraints) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: DataTable(
+            headingRowHeight: 36,
+            dataRowMinHeight: 46,
+            dataRowMaxHeight: 56,
+            columnSpacing: 24,
+            headingTextStyle: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppColors.kTextMuted,
+              letterSpacing: 0.4,
+            ),
+            columns: const [
+              DataColumn(label: Text('CUSTOMER')),
+              DataColumn(label: Text('FUND')),
+              DataColumn(label: Text('AMOUNT')),
+              DataColumn(label: Text('METHOD')),
+              DataColumn(label: Text('AGENT')),
+            ],
+            rows: rows
+                .map(
+                  (f) => DataRow(
+                    cells: [
+                      DataCell(Text(f.customerName,
+                          style: const TextStyle(fontWeight: FontWeight.w600))),
+                      DataCell(Text(f.fundNumber.isEmpty ? '—' : f.fundNumber)),
+                      DataCell(Text(
+                        formatIndianCurrency(f.amount),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF7C3AED)),
+                      )),
+                      DataCell(_methodPill(f.paymentMethod)),
+                      DataCell(Text(
+                          (f.agentName?.trim().isNotEmpty == true)
+                              ? f.agentName!
+                              : '—')),
+                    ],
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _buildFundPaymentsMobileList(List<FundPaymentEntry> rows) {
+    return Column(
+      children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(rows[i].customerName,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 14)),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (rows[i].fundNumber.isNotEmpty)
+                            Text('${rows[i].fundNumber} • W${rows[i].weekNo}',
+                                style: const TextStyle(
+                                    color: AppColors.kTextMuted, fontSize: 12)),
+                          _methodPill(rows[i].paymentMethod),
+                          if (rows[i].agentName?.trim().isNotEmpty == true)
+                            Text(rows[i].agentName!,
+                                style: const TextStyle(
+                                    color: AppColors.kTextMuted, fontSize: 12)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  formatIndianCurrency(rows[i].amount),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: Color(0xFF7C3AED)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildNewLoansTable(List<NewLoanEntry> newLoans) {
+    return LayoutBuilder(builder: (context, constraints) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: DataTable(
+            headingRowHeight: 36,
+            dataRowMinHeight: 46,
+            dataRowMaxHeight: 56,
+            columnSpacing: 24,
+            headingTextStyle: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppColors.kTextMuted,
+              letterSpacing: 0.4,
+            ),
+            columns: const [
+              DataColumn(label: Text('CUSTOMER')),
+              DataColumn(label: Text('LOAN NO.')),
+              DataColumn(label: Text('AMOUNT')),
+              DataColumn(label: Text('TYPE')),
+              DataColumn(label: Text('AGENT')),
+            ],
+            rows: newLoans
+                .map(
+                  (l) => DataRow(
+                    cells: [
+                      DataCell(Text(l.customerName,
+                          style: const TextStyle(fontWeight: FontWeight.w600))),
+                      DataCell(Text(l.loanNumber)),
+                      DataCell(Text(
+                        formatIndianCurrency(l.loanAmount),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.kTextDark),
+                      )),
+                      DataCell(_methodPill(l.loanType)),
+                      DataCell(Text(
+                          (l.agentName?.trim().isNotEmpty == true)
+                              ? l.agentName!
+                              : '—')),
+                    ],
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _buildNewLoansMobileList(List<NewLoanEntry> newLoans) {
+    return Column(
+      children: [
+        for (var i = 0; i < newLoans.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(newLoans[i].customerName,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 14)),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${newLoans[i].loanNumber} • ${newLoans[i].loanType}'
+                        '${(newLoans[i].agentName?.trim().isNotEmpty == true) ? ' • ${newLoans[i].agentName}' : ''}',
+                        style: const TextStyle(
+                            color: AppColors.kTextMuted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  formatIndianCurrency(newLoans[i].loanAmount),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: AppColors.kTextDark),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
 class _MonthlyReportSection extends StatelessWidget {
-  const _MonthlyReportSection({required this.report});
+  const _MonthlyReportSection({required this.report, required this.width});
   final MonthlyReport report;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final s = report.summary;
+    final twoColCharts = width >= 860;
+
+    final kpis = [
+      _ReportKpiData(
+        label: l10n.reportsMetricDisbursement.toUpperCase(),
+        value: formatIndianCurrency(s.disbursement),
+        subtitle: 'loan principal disbursed',
+        icon: Icons.account_balance_wallet_outlined,
+        iconBg: const Color(0xFFDCEAFE),
+        iconColor: AppColors.kInfo,
+        valueColor: AppColors.kInfo,
+      ),
+      _ReportKpiData(
+        label: l10n.reportsMetricInterest.toUpperCase(),
+        value: formatIndianCurrency(s.interest),
+        subtitle: 'interest in range',
+        icon: Icons.trending_up_rounded,
+        iconBg: const Color(0xFFDCFCE7),
+        iconColor: AppColors.kSuccess,
+        valueColor: AppColors.kSuccess,
+      ),
+      _ReportKpiData(
+        label: l10n.reportsMetricCollectionTotal.toUpperCase(),
+        value: formatIndianCurrency(s.collected),
+        subtitle:
+            '${s.collectionCount} ${s.collectionCount == 1 ? 'collection' : 'collections'}',
+        icon: Icons.currency_rupee_rounded,
+        iconBg: const Color(0xFFEDE9FE),
+        iconColor: const Color(0xFF7C3AED),
+        valueColor: const Color(0xFF7C3AED),
+      ),
+      _ReportKpiData(
+        label: l10n.reportsMetricNewCustomers.toUpperCase(),
+        value: '${s.newCustomers}',
+        subtitle: '${s.activeLoans} active · ${s.overdueLoans} overdue',
+        icon: Icons.people_alt_outlined,
+        iconBg: const Color(0xFFFEF3C7),
+        iconColor: AppColors.kWarning,
+        valueColor: AppColors.kWarning,
+      ),
+    ];
+
+    final trendCard = _ChartCard(
+      title: l10n.reportsCollectionsTrendTitle,
+      subtitle: l10n.reportsLastNMonths(report.collectionTrend.length),
+      child: _SimpleLineChart(points: report.collectionTrend),
+    );
+    final disbursementCard = _ChartCard(
+      title: l10n.reportsLoanDisbursementTitle,
+      subtitle: l10n.reportsByMonth,
+      child: _SimpleBarChart(
+          points: report.disbursementTrend, valueFormatter: formatCompact),
+    );
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _MetricRow(
-          label: l10n.reportsMetricDisbursement,
-          value: formatIndianCurrency(s.disbursement),
-          icon: Icons.account_balance_wallet_outlined,
-          iconBg: const Color(0xFFDCEAFE),
-          iconColor: AppColors.kInfo,
-        ),
-        const SizedBox(height: 12),
-        _MetricRow(
-          label: l10n.reportsMetricInterest,
-          value: formatIndianCurrency(s.interest),
-          icon: Icons.trending_up_rounded,
-          iconBg: const Color(0xFFDCFCE7),
-          iconColor: AppColors.kSuccess,
-        ),
-        const SizedBox(height: 12),
-        _MetricRow(
-          label: l10n.reportsMetricCollectionTotal,
-          value: formatIndianCurrency(s.collected),
-          icon: Icons.currency_rupee_rounded,
-          iconBg: const Color(0xFFEDE9FE),
-          iconColor: const Color(0xFF7C3AED),
-        ),
-        const SizedBox(height: 12),
-        _MetricRow(
-          label: l10n.reportsMetricNewCustomers,
-          value: '${s.newCustomers}',
-          icon: Icons.people_alt_outlined,
-          iconBg: const Color(0xFFFEF3C7),
-          iconColor: AppColors.kWarning,
-        ),
-        const SizedBox(height: 20),
-        _ChartCard(
-          title: l10n.reportsCollectionsTrendTitle,
-          subtitle: l10n.reportsLastNMonths(report.collectionTrend.length),
-          child: _SimpleLineChart(points: report.collectionTrend),
-        ),
+        _ReportKpiGrid(items: kpis),
         const SizedBox(height: 16),
-        _ChartCard(
-          title: l10n.reportsLoanDisbursementTitle,
-          subtitle: l10n.reportsByMonth,
-          child: _SimpleBarChart(
-              points: report.disbursementTrend, valueFormatter: formatCompact),
-        ),
+        if (twoColCharts)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: trendCard),
+              const SizedBox(width: 16),
+              Expanded(child: disbursementCard),
+            ],
+          )
+        else ...[
+          trendCard,
+          const SizedBox(height: 16),
+          disbursementCard,
+        ],
       ],
     );
   }
 }
 
-class _MetricRow extends StatelessWidget {
-  const _MetricRow({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.iconBg,
-    required this.iconColor,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color iconBg;
-  final Color iconColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: AppGlass.decoration(context, radius: 16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.kTextMuted,
-                    letterSpacing: 0.3,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  value,
-                  style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.kTextDark),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-                color: iconBg, borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: iconColor, size: 20),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _AgentPerformanceSection extends StatelessWidget {
-  const _AgentPerformanceSection({required this.report});
+  const _AgentPerformanceSection({required this.report, required this.width});
   final AgentReport report;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final agents = report.agents;
+    final useTable = width >= 640;
+    final twoColBody = width >= 980;
+
+    final totalSum = agents.fold<double>(0, (sum, a) => sum + a.collSum);
+    final totalCount = agents.fold<int>(0, (sum, a) => sum + a.collCount);
+    final totalAssigned = agents.fold<int>(0, (sum, a) => sum + a.assigned);
+    final totalOverdue = agents.fold<int>(0, (sum, a) => sum + a.overdueLoans);
+    final avgEfficiency = agents.isEmpty
+        ? 0
+        : (agents.fold<int>(0, (sum, a) => sum + a.efficiency) / agents.length)
+            .round();
+
+    final kpis = [
+      _ReportKpiData(
+        label: 'TOTAL AGENTS',
+        value: '${agents.length}',
+        subtitle: 'active field agents',
+        icon: Icons.groups_outlined,
+        iconBg: const Color(0xFFDCEAFE),
+        iconColor: AppColors.kInfo,
+        valueColor: AppColors.kInfo,
+      ),
+      _ReportKpiData(
+        label: 'TOTAL COLLECTED',
+        value: formatIndianCurrency(totalSum),
+        subtitle: '$totalCount ${totalCount == 1 ? 'collection' : 'collections'}',
+        icon: Icons.account_balance_wallet_outlined,
+        iconBg: const Color(0xFFDCFCE7),
+        iconColor: AppColors.kSuccess,
+        valueColor: AppColors.kSuccess,
+      ),
+      _ReportKpiData(
+        label: 'ASSIGNED CUSTOMERS',
+        value: '$totalAssigned',
+        subtitle: 'across all agents',
+        icon: Icons.people_alt_outlined,
+        iconBg: const Color(0xFFEDE9FE),
+        iconColor: const Color(0xFF7C3AED),
+        valueColor: const Color(0xFF7C3AED),
+      ),
+      _ReportKpiData(
+        label: 'AVG EFFICIENCY',
+        value: '$avgEfficiency%',
+        subtitle: '$totalOverdue overdue loans',
+        icon: Icons.speed_rounded,
+        iconBg: const Color(0xFFFEF3C7),
+        iconColor: AppColors.kWarning,
+        valueColor: AppColors.kWarning,
+      ),
+    ];
+
+    final performanceCard = _SectionCard(
+      icon: Icons.people_alt_outlined,
+      iconColor: AppColors.kInfo,
+      title: l10n.reportsAgentPerformanceTitle,
+      count: agents.length,
+      child: agents.isEmpty
+          ? _EmptyMini(
+              icon: Icons.people_alt_outlined,
+              title: l10n.reportsNoAgentDataTitle,
+              message: l10n.reportsNoAgentDataMessage,
+            )
+          : useTable
+              ? _buildAgentTable(l10n, agents)
+              : _buildAgentMobileList(agents),
+    );
+
+    final chartCard = _ChartCard(
+      title: l10n.reportsCollectionsByAgentTitle,
+      subtitle: l10n.reportsTotalAmountCollected,
+      child: _SimpleBarChart(
+          points: report.chart, valueFormatter: formatCompact),
+    );
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionCard(
-          icon: Icons.people_alt_outlined,
-          iconColor: AppColors.kInfo,
-          title: l10n.reportsAgentPerformanceTitle,
-          count: agents.length,
-          child: agents.isEmpty
-              ? _EmptyMini(
-                  icon: Icons.people_alt_outlined,
-                  title: l10n.reportsNoAgentDataTitle,
-                  message: l10n.reportsNoAgentDataMessage,
-                )
-              : SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    headingRowHeight: 36,
-                    dataRowMinHeight: 44,
-                    dataRowMaxHeight: 52,
-                    columnSpacing: 28,
-                    headingTextStyle: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.kTextMuted,
-                      letterSpacing: 0.3,
-                    ),
-                    dataTextStyle: const TextStyle(
-                        fontSize: 14, color: AppColors.kTextDark),
-                    columns: [
-                      DataColumn(label: Text(l10n.reportsColumnAgent)),
-                      DataColumn(label: Text(l10n.reportsColumnAssigned)),
-                      DataColumn(label: Text(l10n.reportsColumnCollected)),
-                      DataColumn(label: Text(l10n.reportsColumnEfficiency)),
+        _ReportKpiGrid(items: kpis),
+        const SizedBox(height: 16),
+        if (twoColBody)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: performanceCard),
+              const SizedBox(width: 16),
+              Expanded(flex: 2, child: chartCard),
+            ],
+          )
+        else ...[
+          performanceCard,
+          const SizedBox(height: 16),
+          chartCard,
+        ],
+      ],
+    );
+  }
+
+  Widget _efficiencyPill(int efficiency) {
+    final good = efficiency >= 50;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: good ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        '$efficiency%',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: good ? AppColors.kSuccess : AppColors.kWarning,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAgentTable(
+      AppLocalizations l10n, List<AgentPerformanceEntry> agents) {
+    return LayoutBuilder(builder: (context, constraints) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: DataTable(
+            headingRowHeight: 36,
+            dataRowMinHeight: 46,
+            dataRowMaxHeight: 56,
+            columnSpacing: 24,
+            headingTextStyle: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppColors.kTextMuted,
+              letterSpacing: 0.3,
+            ),
+            dataTextStyle:
+                const TextStyle(fontSize: 14, color: AppColors.kTextDark),
+            columns: [
+              DataColumn(label: Text(l10n.reportsColumnAgent)),
+              DataColumn(label: Text(l10n.reportsColumnAssigned)),
+              DataColumn(label: Text(l10n.reportsColumnCollected)),
+              const DataColumn(label: Text('OVERDUE')),
+              DataColumn(label: Text(l10n.reportsColumnEfficiency)),
+            ],
+            rows: agents
+                .map(
+                  (a) => DataRow(
+                    cells: [
+                      DataCell(Text(a.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600))),
+                      DataCell(Text('${a.assigned}')),
+                      DataCell(Text(
+                        '${a.collCount} / ${formatIndianCurrency(a.collSum)}',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.kSuccess),
+                      )),
+                      DataCell(Text(
+                        '${a.overdueLoans}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: a.overdueLoans > 0
+                              ? AppColors.kDanger
+                              : AppColors.kTextMuted,
+                        ),
+                      )),
+                      DataCell(_efficiencyPill(a.efficiency)),
                     ],
-                    rows: agents
-                        .map(
-                          (a) => DataRow(
-                            cells: [
-                              DataCell(Text(a.name,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w600))),
-                              DataCell(Text('${a.assigned}')),
-                              DataCell(Text(
-                                  '${a.collCount} / ${formatIndianCurrency(a.collSum)}')),
-                              DataCell(Text('${a.efficiency}%')),
-                            ],
-                          ),
-                        )
-                        .toList(),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _buildAgentMobileList(List<AgentPerformanceEntry> agents) {
+    return Column(
+      children: [
+        for (var i = 0; i < agents.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: const Color(0xFFEDE9FE),
+                  child: Text(
+                    agents[i].name.isNotEmpty
+                        ? agents[i].name[0].toUpperCase()
+                        : 'A',
+                    style: const TextStyle(
+                      color: Color(0xFF7C3AED),
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-        ),
-        const SizedBox(height: 16),
-        _ChartCard(
-          title: l10n.reportsCollectionsByAgentTitle,
-          subtitle: l10n.reportsTotalAmountCollected,
-          child: _SimpleBarChart(
-              points: report.chart, valueFormatter: formatCompact),
-        ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(agents[i].name,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 14)),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${agents[i].assigned} customers · ${agents[i].overdueLoans} overdue',
+                        style: const TextStyle(
+                            color: AppColors.kTextMuted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      formatIndianCurrency(agents[i].collSum),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: AppColors.kSuccess,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${agents[i].collCount} receipts  ',
+                          style: const TextStyle(
+                              color: AppColors.kTextMuted, fontSize: 11),
+                        ),
+                        _efficiencyPill(agents[i].efficiency),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -903,15 +1651,21 @@ class _LineChartPainter extends CustomPainter {
         Offset(0, chartHeight), Offset(size.width, chartHeight), basePaint);
 
     const textStyle = TextStyle(color: AppColors.kTextMuted, fontSize: 10);
+    double lastRight = -double.infinity;
     for (int i = 0; i < points.length; i++) {
-  final tp = TextPainter(
-    text: TextSpan(text: points[i].label, style: textStyle),
-    textDirection: ui.TextDirection.ltr,
-  )..layout();
-  
-  final x = (stepX * i - tp.width / 2).clamp(0.0, size.width - tp.width);
-  tp.paint(canvas, Offset(x.toDouble(), chartHeight + 4));
-}
+      final tp = TextPainter(
+        text: TextSpan(text: points[i].label, style: textStyle),
+        textDirection: ui.TextDirection.ltr,
+      )..layout();
+
+      final maxX = (size.width - tp.width).clamp(0.0, size.width);
+      final x = (stepX * i - tp.width / 2).clamp(0.0, maxX).toDouble();
+      if (i > 0 && i < points.length - 1 && x < lastRight + 6) {
+        continue;
+      }
+      tp.paint(canvas, Offset(x, chartHeight + 4));
+      lastRight = x + tp.width;
+    }
   }
 
   @override
@@ -936,51 +1690,76 @@ class _SimpleBarChart extends StatelessWidget {
         points.map((p) => p.value).fold<double>(0, (a, b) => a > b ? a : b);
     final safeMax = maxVal <= 0 ? 1 : maxVal;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: points.map((p) {
-        final heightFraction = (p.value / safeMax).clamp(0.02, 1.0);
-        return Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Text(
-                  valueFormatter(p.value),
-                  style: const TextStyle(
-                      fontSize: 10,
-                      color: AppColors.kTextMuted,
-                      fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: FractionallySizedBox(
-                      heightFactor: heightFraction,
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          color: AppColors.kInfo,
-                          borderRadius: BorderRadius.vertical(
-                              top: Radius.circular(6)),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const minBarWidth = 60.0;
+        final neededWidth = points.length * minBarWidth;
+        final chartWidth = neededWidth > constraints.maxWidth
+            ? neededWidth
+            : constraints.maxWidth;
+
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: chartWidth,
+            height: constraints.maxHeight,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: points.map((p) {
+                final heightFraction = (p.value / safeMax).clamp(0.02, 1.0);
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            valueFormatter(p.value),
+                            maxLines: 1,
+                            style: const TextStyle(
+                                fontSize: 10,
+                                color: AppColors.kTextMuted,
+                                fontWeight: FontWeight.w600),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 4),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: FractionallySizedBox(
+                              heightFactor: heightFraction,
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 36),
+                                child: Container(
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.kInfo,
+                                    borderRadius: BorderRadius.vertical(
+                                        top: Radius.circular(6)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          p.label,
+                          style: const TextStyle(
+                              fontSize: 10, color: AppColors.kTextMuted),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  p.label,
-                  style: const TextStyle(
-                      fontSize: 10, color: AppColors.kTextMuted),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+                );
+              }).toList(),
             ),
           ),
         );
-      }).toList(),
+      },
     );
   }
 }

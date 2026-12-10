@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
@@ -6,6 +7,7 @@ import 'models/user_role.dart';
 import 'routes/app_routes.dart';
 import 'widgets/app_update_dialog.dart';
 import 'services/connectivity_service.dart';
+import 'services/http_client_factory.dart';
 import 'services/push_notification_service.dart';
 import 'services/session_service.dart';
 import 'services/session_http_client.dart';
@@ -61,25 +63,29 @@ Future<void> main() {
             .restoreFromStorage()
             .timeout(const Duration(seconds: 10));
       } catch (_) {}
-      try {
-        await BrandingService.instance
-            .initialize()
-            .timeout(const Duration(seconds: 5));
-      } catch (_) {}
-      try {
-        await PushNotificationService.instance
-            .initialize()
-            .timeout(const Duration(seconds: 5));
-      } catch (_) {}
-      // A saved session skips the login screen, so register for push here.
-      // Not awaited: it may show the notification permission prompt.
-      if (SessionService.instance.currentUser != null) {
-        PushNotificationService.instance.onSignedIn();
-      }
       ConnectivityService.instance.start();
       runApp(const FinCollectApp());
+      // Non-critical startup work runs after the first frame renders so slow
+      // networks or notification permission setup never delay app launch.
+      unawaited(
+        BrandingService.instance
+            .initialize()
+            .timeout(const Duration(seconds: 5))
+            .catchError((_) {}),
+      );
+      unawaited(
+        PushNotificationService.instance
+            .initialize()
+            .timeout(const Duration(seconds: 5))
+            .then((_) {
+              if (SessionService.instance.currentUser != null) {
+                PushNotificationService.instance.onSignedIn();
+              }
+            })
+            .catchError((_) {}),
+      );
     },
-    () => SessionAwareHttpClient(http.Client()),
+    () => SessionAwareHttpClient(createPlatformHttpClient()),
   );
 }
 

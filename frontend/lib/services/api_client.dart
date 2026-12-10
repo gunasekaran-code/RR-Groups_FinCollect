@@ -33,6 +33,7 @@ class ApiClient {
   static final ApiClient instance = ApiClient._();
 
   static String get baseUrl => ApiConfig.normalizedBaseUrl;
+  static const Duration _timeout = Duration(seconds: 20);
 
   /// Set after login, e.g. `ApiClient.instance.authToken = token;`
   String? authToken;
@@ -58,7 +59,7 @@ class ApiClient {
 
   Future<List<Map<String, dynamic>>> list(String table,
       {Map<String, String>? query}) async {
-    final res = await http.get(_uri(table, query), headers: _headers);
+    final res = await http.get(_uri(table, query), headers: _headers).timeout(_timeout);
     final data = _decode(res);
     if (data is List) return data.cast<Map<String, dynamic>>();
     if (data is Map && data['data'] is List) {
@@ -77,8 +78,9 @@ class ApiClient {
   /// server-side when absent).
   Future<Map<String, dynamic>> create(
       String table, Map<String, dynamic> row) async {
-    final res =
-        await http.post(_uri(table), headers: _headers, body: jsonEncode(row));
+    final res = await http
+        .post(_uri(table), headers: _headers, body: jsonEncode(row))
+        .timeout(_timeout);
     final data = _decode(res);
     if (data is List && data.isNotEmpty) {
       return data.first as Map<String, dynamic>;
@@ -94,7 +96,7 @@ class ApiClient {
       method: 'PATCH',
       headers: _headers,
       body: jsonEncode(row),
-    );
+    ).timeout(_timeout);
     final data = _decode(res);
     if (data is List && data.isNotEmpty) {
       return data.first as Map<String, dynamic>;
@@ -108,7 +110,7 @@ class ApiClient {
       _uri(table, {'id': id}),
       method: 'DELETE',
       headers: _headers,
-    );
+    ).timeout(_timeout);
     if (res.statusCode >= 300) _fail(res);
   }
 

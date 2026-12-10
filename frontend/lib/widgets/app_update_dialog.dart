@@ -6,6 +6,7 @@ import 'package:upgrader/upgrader.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../screens/Promotional Popup/promotional_popup.dart';
+import '../theme/glass_toast.dart';
 
 /// Checks the store for a newer build and, if one exists, shows a
 /// mandatory "Update Notice" popup (sliding up from the bottom) that
@@ -15,10 +16,20 @@ class AppUpdateChecker {
 
   static const String _playStoreUrl =
       'https://play.google.com/store/apps/details?id=com.cloudhawk.rrgroups';
+  static const String _marketUrl =
+      'market://details?id=com.cloudhawk.rrgroups';
 
-  static final Upgrader _upgrader = Upgrader();
+  static final Upgrader _upgrader = Upgrader(
+    durationUntilAlertAgain: Duration.zero,
+  );
+  static bool _upgraderInitialized = false;
 
   static const String _appStatus = String.fromEnvironment('APP_STATUS');
+
+  static bool _prompting = false;
+  static bool _isDialogShowing = false;
+
+  static bool get isDialogShowing => _isDialogShowing;
 
   /// Returns true when a newer version is published on the store.
   /// Any failure (offline, web, store lookup error) counts as "no update"
@@ -29,91 +40,128 @@ class AppUpdateChecker {
     if (_appStatus == 'update') return true;
     if (kIsWeb) return false;
     try {
-      await _upgrader.initialize().timeout(const Duration(seconds: 8));
+      if (!_upgraderInitialized) {
+        _upgraderInitialized = true;
+        await _upgrader.initialize().timeout(const Duration(seconds: 8));
+      } else {
+        await _upgrader.updateVersionInfo().timeout(const Duration(seconds: 8));
+      }
       return _upgrader.isUpdateAvailable();
     } catch (_) {
+      _upgraderInitialized = false;
       return false;
     }
   }
 
   static Future<void> _openStore() async {
     final url = _upgrader.currentAppStoreListingURL;
-    final uri = Uri.parse(url == null || url.isEmpty ? _playStoreUrl : url);
+    final primaryUri =
+        Uri.parse(url == null || url.isEmpty ? _playStoreUrl : url);
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched =
+          await launchUrl(primaryUri, mode: LaunchMode.externalApplication);
+      if (launched) return;
     } catch (_) {}
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await launchUrl(
+          Uri.parse(_marketUrl),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {}
+    }
   }
 
-/// Shows the blocking update popup responsive to screen size.
-  static Future<void> showUpdateDialog(BuildContext context) {
-    return showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      barrierLabel: 'Update Notice',
-      barrierColor: Colors.black.withOpacity(0.65), // slightly darker for contrast
-      transitionDuration: const Duration(milliseconds: 600), // Increased for smoother animation
-      pageBuilder: (context, _, __) {
-        final isMobile = MediaQuery.sizeOf(context).width < 600;
-        return PopScope(
-          canPop: false,
-          child: SafeArea(
-            // We disable bottom safe area on mobile so the card flushes against the edge seamlessly
-            bottom: !isMobile, 
-            child: Align(
-              alignment: isMobile ? Alignment.bottomCenter : Alignment.center,
-              child: SingleChildScrollView(
-                // No bottom padding on mobile guarantees 0 gap to the bottom edge
-                padding: isMobile ? const EdgeInsets.only(top: 24) : const EdgeInsets.all(24),
-                child: _UpdateDialogCard(onUpdate: _openStore, isMobile: isMobile),
+  /// Shows the blocking update popup responsive to screen size.
+  static Future<void> showUpdateDialog(BuildContext context) async {
+    if (_isDialogShowing) return;
+    final targetContext = ToastService.navigatorKey.currentContext ?? context;
+    if (!targetContext.mounted) return;
+    _isDialogShowing = true;
+    try {
+      await showGeneralDialog<void>(
+        context: targetContext,
+        useRootNavigator: true,
+        barrierDismissible: false,
+        barrierLabel: 'Update Notice',
+        barrierColor:
+            Colors.black.withOpacity(0.65), // slightly darker for contrast
+        transitionDuration: const Duration(
+            milliseconds: 600), // Increased for smoother animation
+        pageBuilder: (context, _, __) {
+          final isMobile = MediaQuery.sizeOf(context).width < 600;
+          return PopScope(
+            canPop: false,
+            child: SafeArea(
+              // We disable bottom safe area on mobile so the card flushes against the edge seamlessly
+              bottom: !isMobile,
+              child: Align(
+                alignment: isMobile ? Alignment.bottomCenter : Alignment.center,
+                child: SingleChildScrollView(
+                  // No bottom padding on mobile guarantees 0 gap to the bottom edge
+                  padding: isMobile
+                      ? const EdgeInsets.only(top: 24)
+                      : const EdgeInsets.all(24),
+                  child:
+                      _UpdateDialogCard(onUpdate: _openStore, isMobile: isMobile),
+                ),
               ),
             ),
-          ),
-        );
-      },
-      transitionBuilder: (context, animation, _, child) {
-        // Always slide from the very bottom (Offset(0, 1)) to the final position
-        final slide = Tween<Offset>(
-          begin: const Offset(0, 1), 
-          end: Offset.zero,
-        ).animate(CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutQuart, // Buttery smooth deceleration
-          reverseCurve: Curves.easeInQuart,
-        ));
-        
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: slide,
-            child: child,
-          ),
-        );
-      },
-    );
+          );
+        },
+        transitionBuilder: (context, animation, _, child) {
+          // Always slide from the very bottom (Offset(0, 1)) to the final position
+          final slide = Tween<Offset>(
+            begin: const Offset(0, 1),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutQuart, // Buttery smooth deceleration
+            reverseCurve: Curves.easeInQuart,
+          ));
+
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: slide,
+              child: child,
+            ),
+          );
+        },
+      );
+    } finally {
+      _isDialogShowing = false;
+    }
   }
 
-  static bool _prompting = false;
-
   /// Checks the store and, if a newer build exists, shows the update popup
-  /// on top of [context]. Safe to call every time a dashboard opens: it does
-  /// nothing while the popup is already up.
+  /// on top of [context]. Safe to call every time a dashboard opens or resumes:
+  /// it does nothing while the popup is already up, and re-shows it if ever
+  /// removed while an update is still required.
   static Future<void> checkAndPrompt(BuildContext context) async {
-    if (_prompting) return;
+    if (_prompting || _isDialogShowing) return;
     _prompting = true;
     try {
       if (!await isUpdateAvailable()) return;
       if (!context.mounted) return;
       await showActivePromoPopup(context);
-      if (!context.mounted) return;
-      await showUpdateDialog(context);
+      while (context.mounted) {
+        if (!await isUpdateAvailable()) return;
+        if (!context.mounted) return;
+        await showUpdateDialog(context);
+        if (!context.mounted) return;
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
     } finally {
       _prompting = false;
     }
   }
 }
 
-/// Wraps a dashboard so that, once it is on screen after login, a newer
-/// Play Store version brings up the update popup from the bottom.
+/// Wraps a dashboard so that, once it is on screen after login (or when the
+/// app resumes from background), a newer Play Store version brings up the
+/// mandatory update popup from the bottom.
 class AppUpdateGate extends StatefulWidget {
   const AppUpdateGate({super.key, required this.child});
 
@@ -123,16 +171,31 @@ class AppUpdateGate extends StatefulWidget {
   State<AppUpdateGate> createState() => _AppUpdateGateState();
 }
 
-class _AppUpdateGateState extends State<AppUpdateGate> {
+class _AppUpdateGateState extends State<AppUpdateGate>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Let the dashboard's own page transition finish first.
       await Future.delayed(const Duration(milliseconds: 600));
       if (!mounted) return;
       AppUpdateChecker.checkAndPrompt(context);
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      AppUpdateChecker.checkAndPrompt(context);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override

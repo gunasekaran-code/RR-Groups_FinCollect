@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -30,17 +31,46 @@ class SessionAwareHttpClient extends http.BaseClient {
   SessionAwareHttpClient(this._inner);
 
   final http.Client _inner;
+  static const Duration _requestTimeout = Duration(seconds: 25);
+
+  static http.Request _cloneGetRequest(http.Request original) {
+    final copy = http.Request(original.method, original.url)
+      ..followRedirects = original.followRedirects
+      ..maxRedirects = original.maxRedirects
+      ..persistentConnection = original.persistentConnection;
+    copy.headers.addAll(original.headers);
+    return copy;
+  }
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final http.StreamedResponse response;
+    final canRetryGet =
+        request is http.Request && request.method.toUpperCase() == 'GET';
+    final http.Request? retryTemplate =
+        canRetryGet ? _cloneGetRequest(request) : null;
+
+    http.StreamedResponse response;
     try {
-      response = await _inner.send(request);
-    } on http.ClientException {
-      // The request never reached the server — let the shell decide whether
-      // that means the device is offline.
-      ConnectivityService.instance.reportNetworkFailure();
-      rethrow;
+      response = await _inner.send(request).timeout(_requestTimeout);
+    } catch (e) {
+      final isTransient = e is http.ClientException || e is TimeoutException;
+      if (retryTemplate != null && isTransient) {
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        try {
+          response = await _inner.send(retryTemplate).timeout(_requestTimeout);
+        } on http.ClientException {
+          ConnectivityService.instance.reportNetworkFailure();
+          rethrow;
+        } on TimeoutException {
+          ConnectivityService.instance.reportNetworkFailure();
+          rethrow;
+        }
+      } else {
+        if (isTransient) {
+          ConnectivityService.instance.reportNetworkFailure();
+        }
+        rethrow;
+      }
     }
     if (response.statusCode != 401) return response;
 
